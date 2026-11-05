@@ -100,7 +100,6 @@
 **边界**：云存档 / 成就 / 客服反馈不可用；必须走本页「启动游戏」或手动 `cd` 到 `bin64`
 启动，不能从 Steam 库启动；日志每 60 秒一次 `Start get ticket` 是无害的后台刷新。
 
-![离线面板](docs/offline_panel.png)
 
 > 上图为安装完成后的状态：`steam_api64.dll` = 模拟器（已替换）、lua 散文件 4/4 就位、
 > `publish=0` 已写入、原 dll 备份存在、游戏与 Steam 进程均未运行。
