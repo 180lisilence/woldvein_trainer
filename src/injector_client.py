@@ -171,6 +171,10 @@ class InjectorClient:
     def launch_game(self, steam_app_id="2656540"):
         return self._api.launch_game(steam_app_id)
 
+    def health_check(self):
+        """委托注入器做进程 / 注入分阶段检查。"""
+        return self._svc.health_check()
+
     def status(self):
         st = self._svc.status()
         st["injector_home"] = self.injector_home

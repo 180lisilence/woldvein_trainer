@@ -1,0 +1,4 @@
+# woldvein Trainer 运行期依赖
+# 标准库：tkinter / ctypes / json / threading / zipfile 等无需安装
+# psutil 为可选增强（进程/内存/磁盘信息），缺失时诊断模块自动降级
+psutil>=5.9.0

@@ -53,6 +53,11 @@ def run_full_diagnosis(game_pid=None, dll_path=None, config=None):
     lines.append("【4. 环境检查】")
     lines.extend(_diagnose_environment())
 
+    # 5. 最后执行命令
+    lines.append("")
+    lines.append("【5. 最后执行命令】")
+    lines.extend(_diagnose_last_command())
+
     # 总结
     lines.append("")
     lines.append("=" * 60)
@@ -237,6 +242,70 @@ def _diagnose_environment():
     except Exception as e:
         lines.append(f"  环境检查失败: {e}")
     return lines
+
+
+def _diagnose_last_command():
+    """读取最近一次执行的 Lua 命令（供崩溃/问题定位）。"""
+    lines = []
+    try:
+        from .last_command import get_recorder
+        record = get_recorder().get_last()
+        if not record:
+            lines.append("  暂无执行记录")
+            return lines
+        import datetime as _dt
+        ts = _dt.datetime.fromtimestamp(record["ts"]).strftime("%Y-%m-%d %H:%M:%S")
+        lines.append(f"  时间: {ts}")
+        lines.append(f"  成功: {'是' if record['success'] else '否'}")
+        code = record.get("code") or ""
+        preview = code if len(code) <= 500 else code[:500] + " ...(截断)"
+        lines.append(f"  命令: {preview}")
+        if record.get("error"):
+            lines.append(f"  错误: {record['error']}")
+    except Exception as e:
+        lines.append(f"  读取失败: {e}")
+    return lines
+
+
+def export_diagnosis_bundle(report_text, extra_files=None, output_path=None):
+    """把诊断报告连同日志 / 配置等附件打包成一个 zip 诊断包。
+
+    参数：
+        report_text: 诊断报告文本（run_full_diagnosis 的返回值）
+        extra_files: 可选，需要一并打包的本地文件路径列表（日志、配置等）；
+                     不可读 / 不存在的文件自动跳过，不影响打包
+        output_path: 可选，zip 输出路径；默认写到程序目录，带时间戳
+
+    返回：
+        (success, bundle_path_or_error)
+    """
+    import zipfile
+
+    if not output_path:
+        if getattr(sys, "frozen", False):
+            base = os.path.dirname(sys.executable)
+        else:
+            base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_path = os.path.join(base, f"diagnosis_bundle_{timestamp}.zip")
+
+    included = ["diagnosis_report.txt"]
+    try:
+        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("diagnosis_report.txt", report_text)
+            for src in (extra_files or []):
+                if src and os.path.isfile(src):
+                    arc = "files/" + os.path.basename(src)
+                    z.write(src, arc)
+                    included.append(arc)
+            manifest = (
+                f"诊断包生成时间: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+                "包含文件:\n" + "\n".join(f"  - {n}" for n in included) + "\n"
+            )
+            z.writestr("manifest.txt", manifest)
+        return True, output_path
+    except Exception as e:
+        return False, str(e)
 
 
 def export_diagnosis_report(report_text, output_path=None):

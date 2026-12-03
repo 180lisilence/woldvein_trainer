@@ -19,6 +19,7 @@ import time
 from .logger import log_error, log_warning
 from .constants import LUA_TIMEOUT
 from .injector_client import get_client
+from .lua_result import parse_lua_result, LUA_TABLE_JSON_SERIALIZER
 
 DEFAULT_EXPECT = ("[成功]", "[失败]", "[错误]", "[提示]", "[警告]")
 
@@ -33,13 +34,36 @@ def execute_lua(code, timeout=LUA_TIMEOUT):
         return False, -1
 
 
+def _record_last(code, success, result):
+    """把最近一次 Lua 执行记入命令记录器（失败静默，不影响主流程）。"""
+    try:
+        from .last_command import get_recorder
+        get_recorder().record(code, success, result)
+    except Exception:
+        pass
+
+
 def execute_lua_safe(code, timeout=LUA_TIMEOUT):
     """安全执行，捕获所有异常，失败返回 (False, -1)。"""
     try:
-        return execute_lua(code, timeout)
+        success, result = execute_lua(code, timeout)
     except Exception as e:
         log_error(f"Lua执行异常: {e}")
+        _record_last(code, False, -1)
         return False, -1
+    _record_last(code, success, result)
+    return success, result
+
+
+def execute_lua_parsed(code, timeout=LUA_TIMEOUT):
+    """执行 Lua 并返回归一化结果字典（见 lua_result.parse_lua_result）。
+
+    相比 execute_lua_safe：
+        - JSON table 结果还原为 dict/list，不再是裸字符串（D1）
+        - 错误对象/``[错误]`` 前缀被识别并保留完整信息（D3）
+    """
+    success, result = execute_lua_safe(code, timeout)
+    return parse_lua_result(result, success)
 
 
 def execute_lua_retry(code, timeout=LUA_TIMEOUT, attempts=3, tag="", expect=None):

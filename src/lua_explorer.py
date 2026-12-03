@@ -273,6 +273,79 @@ class LuaExplorer:
         '''
         return self.execute_lua(lua_code)
 
+    @staticmethod
+    def _quote_lua_string(value):
+        """把 Python 字符串转义成 Lua 字符串字面量（双引号包裹）。纯函数。"""
+        s = str(value)
+        s = s.replace("\\", "\\\\").replace('"', '\\"')
+        s = s.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+        return '"' + s + '"'
+
+    def set_value(self, var_name, value, value_type="number"):
+        """向指定全局变量写入一个值（对应探查器双击编辑）。
+
+        参数：
+            var_name: 变量名，如 "g_camp.m_tbSource[1]"
+            value: 要写入的值
+            value_type: number / string / boolean
+
+        返回：
+            (success, result)
+        """
+        if value_type == "string":
+            rhs = self._quote_lua_string(value)
+        elif value_type == "boolean":
+            rhs = "true" if bool(value) else "false"
+        else:
+            try:
+                rhs = str(float(value)).rstrip("0").rstrip(".")
+            except (TypeError, ValueError):
+                return False, f"数值无法解析: {value!r}"
+
+        lua_code = f"local ok, err = pcall(function() {var_name} = {rhs} end)\nreturn ok and true or err"
+        return self.execute_lua(lua_code)
+
+    def get_watch_values(self, watch_list):
+        """批量读取监视变量的当前值。
+
+        参数：
+            watch_list: 变量名列表
+
+        返回：
+            {变量名: 值字符串}，读取失败的条目值为 "[读取失败]"
+        """
+        watches = {}
+        for name in watch_list:
+            success, value = self.get_value(name)
+            watches[name] = str(value) if success else "[读取失败]"
+        return watches
+
+    def export_json(self, output_file=None, include_globals=True):
+        """把探查结果序列化为可导出的 JSON 结构。
+
+        参数：
+            output_file: 可选，写入该路径的 JSON 文件
+            include_globals: 是否包含全局变量清单
+
+        返回：
+            (data_dict, output_path_or_None)
+        """
+        data = {"globals": [], "dump": ""}
+        if include_globals:
+            data["globals"] = self.list_globals()
+        data["dump"] = self.dump_environment()
+
+        path = None
+        if output_file:
+            try:
+                with open(output_file, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=2)
+                path = output_file
+                log_success(f"[Lua探查] 探查结果已导出 JSON: {output_file}")
+            except Exception as e:
+                log_error(f"[Lua探查] JSON 导出失败: {e}")
+        return data, path
+
     def list_methods(self, table_name):
         """列出表中的所有方法（function 类型的字段）。
 
