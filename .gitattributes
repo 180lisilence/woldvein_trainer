@@ -1,0 +1,9 @@
+# 统一文本换行符：一律 LF。
+# 否则 Windows 默认 autocrlf=true 会把检出的 lua 转成 CRLF，
+# 导致离线补丁 MD5 指纹（按 LF 计算）在 CI 上漂移不匹配。
+*.lua text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.py text eol=lf
+*.iss text eol=lf
