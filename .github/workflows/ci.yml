@@ -25,14 +25,14 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: 安装依赖
+      - name: 安装依赖（运行期 + 开发/测试期）
         run: |
           python -m pip install --upgrade pip
-          pip install pytest
+          pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: 运行测试
+      - name: 运行全部离线单元测试
         run: |
-          python tests/test_core.py
+          pytest tests/ -q
 
   # 代码语法检查
   lint:
@@ -82,6 +82,7 @@ jobs:
       - name: 安装依赖
         run: |
           python -m pip install --upgrade pip
+          pip install -r requirements.txt
           pip install pyinstaller
 
       - name: 构建 EXE
@@ -100,6 +101,7 @@ jobs:
           retention-days: 7
 
   # 编译 DLL
+  # 注意：本地打包链使用 MinGW-w64，此处 CI 走 MSVC cl；两套工具链产物需在真机/构建机上比对回归。
   build_dll:
     name: 编译 DLL
     runs-on: windows-latest
@@ -134,6 +136,9 @@ jobs:
     needs: [ build, build_dll ]
     if: github.event_name == 'release'
     steps:
+      - name: 检出代码（用于补齐随包资源）
+        uses: actions/checkout@v4
+
       - name: 下载 EXE
         uses: actions/download-artifact@v4
         with:
@@ -145,6 +150,14 @@ jobs:
         with:
           name: woldvein_trainer_dll
           path: release/
+
+      - name: 补齐随包资源（与本地打包目录结构对齐）
+        run: |
+          Copy-Item -Recurse assets release/
+          Copy-Item -Recurse locales release/
+          Copy-Item -Recurse presets release/
+          Copy-Item -Recurse docs release/
+          Copy-Item config.json release/
 
       - name: 打包 Release
         run: |

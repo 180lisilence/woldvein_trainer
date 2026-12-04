@@ -17,6 +17,9 @@ import sys
 APP_NAME = "woldvein Trainer"
 APP_VERSION = "0.5.0"
 
+# GitHub 发布仓库（自动更新默认源；配置 update_url 可改为自定义服务器）
+TRAINER_REPO = "180lisilence/woldvein_trainer"
+
 # ---------------------------------------------------------------- 游戏环境
 STEAM_APP_ID = "2656540"
 STEAM_RUN_URL = "steam://run/" + STEAM_APP_ID

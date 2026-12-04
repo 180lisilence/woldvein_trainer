@@ -36,10 +36,8 @@ from .constants import (
     runtime_config_dir,
 )
 
-# 配置文件路径：兼容PyInstaller打包环境
-# 打包后(sys.frozen=True)：优先%LOCALAPPDATA%\woldvein_trainer\config.json
-#   （避免EXE放在Program Files等无权限目录时写入失败）
-# 开发环境：项目根目录/config.json
+# 配置文件路径：统一写程序所在目录（runtime_config_dir），不写 C 盘用户目录
+# 打包后(sys.frozen=True)：EXE 所在目录；开发环境：项目根目录
 _config_dir = runtime_config_dir()
 os.makedirs(_config_dir, exist_ok=True)
 CONFIG_PATH = os.path.join(_config_dir, "config.json")
@@ -138,6 +136,8 @@ DEFAULT_CONFIG = {
     "hotkeys_enabled": True,
     # UI主题（v0.3 新增："dark"深色 / "light"浅色）
     "theme": "dark",
+    # 自定义更新服务器地址（空串 = 走 GitHub Release 默认源）
+    "update_url": "",
 }
 
 

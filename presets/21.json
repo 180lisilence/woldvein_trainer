@@ -11,11 +11,11 @@
       "water": "Ctrl+F3",
       "cloth": "Ctrl+F4",
       "wood": "Ctrl+F5",
-      "mineral": "Ctrl+B",
+      "mineral": "Ctrl+F6",
       "salt": "Ctrl+F7",
       "wine": "Ctrl+F8",
       "essence": "Ctrl+F11",
-      "fame": "Ctrl+N",
+      "fame": "Ctrl+F9",
       "creative_mode": "Ctrl+F10",
       "happiness": "Ctrl+F12"
     },

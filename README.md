@@ -51,7 +51,7 @@
 
 1. **纯内存操作**：不修改游戏磁盘上的任何文件，所有修改仅存在于游戏进程内存中。关闭游戏后一切恢复原样，不留痕迹。
 2. **安全优先**：所有 Lua 代码在 `pcall` 保护下执行，单条命令失败不会影响游戏运行。失败时自动回滚，不破坏游戏状态。
-3. **绿色免安装**：下载即用，不写注册表，不安装驱动。配置文件和日志均保存在 `%LOCALAPPDATA%\woldvein_trainer\` 下。
+3. **绿色免安装**：下载即用，不写注册表，不安装驱动。配置、日志与持久化数据默认保存在程序所在目录（不写 C 盘用户目录）；程序目录不可写时退到 `%LOCALAPPDATA%\woldvein_trainer\`。
 4. **源码开放**：全部 Python 源码和 C 源码完全开放，用户可自行编译 DLL 和打包 EXE，杜绝安全疑虑。
 
 ### 技术栈
@@ -306,13 +306,13 @@
 | MOD 管理 | 散件 MOD 安装/卸载（游戏 `sim_common` 目录） |
 | 关于 | 显示修改器版本、作者信息 |
 
-> 实际游戏路径、DLL 路径、Steam AppID 等参数在 `config.json` 中配置（位于 `%LOCALAPPDATA%\woldvein_trainer\`），源码运行时也可在程序目录下。
+> 实际游戏路径、DLL 路径、Steam AppID 等参数在 `config.json` 中配置（默认位于程序所在目录，不可写时退到 `%LOCALAPPDATA%\woldvein_trainer\`）。
 
 #### 核心功能
 
 - **启动游戏**：通过 Steam 协议启动游戏（`steam://rungameid/2656540`）
 - **注入 DLL**：将 `woldvein_trainer.dll` 注入游戏进程
-- **保存配置**：配置自动保存到 `%LOCALAPPDATA%\woldvein_trainer\config.json`
+- **保存配置**：配置自动保存到程序目录下的 `config.json`（不可写时退到 `%LOCALAPPDATA%\woldvein_trainer\`）
 - **配置持久化**：修改器下次启动时自动加载上次配置
 
 ---
@@ -855,10 +855,10 @@ dist_final/
 
 ## 配置文件说明
 
-配置文件 `config.json` 自动保存在以下位置（优先级从高到低）：
+配置文件 `config.json` 保存位置（由 `constants.runtime_config_dir()` 决定）：
 
-1. **`%LOCALAPPDATA%\woldvein_trainer\config.json`**（推荐，写入权限有保障）
-2. **程序目录下的 `config.json`**（兼容旧版）
+1. **程序所在目录下的 `config.json`**（默认；打包后为 EXE 同级目录，开发环境为项目根目录）
+2. **`%LOCALAPPDATA%\woldvein_trainer\config.json`**（仅当程序目录不可写时退到此目录，如 Program Files）
 
 ### 配置项列表
 

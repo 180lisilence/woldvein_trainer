@@ -63,6 +63,9 @@ from src.perf_optimizer import (
     _dynamic_value as perf_dyn,
 )
 
+# 自动更新：后台非阻塞检查（不阻塞 UI 主线程）
+from src.auto_updater import start_background_check
+
 # 新增模块导入（v0.5.0 离线化 / 免 Steam 启动）
 from src import offline_crack
 from src.offline_crack import (
@@ -144,6 +147,8 @@ class TrainerApp:
         self._build_ui()
         self._switch_nav(0)
         self._start_status_timer()
+        # 后台非阻塞检查更新；无更新/检查失败仅记日志，不打断启动
+        start_background_check(self.config)
         log_info(f"修改器 {VERSION} 已启动")
 
     # ===== 日志回调 =====

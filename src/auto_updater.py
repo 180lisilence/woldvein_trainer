@@ -1,5 +1,5 @@
 """
-woldvein Trainer v0.4.6 - 自动更新系统
+woldvein Trainer v0.5.0 - 自动更新系统
 
 功能：
     - 检查更新（从 GitHub Releases 或自定义服务器获取最新版本）
@@ -10,10 +10,12 @@ woldvein Trainer v0.4.6 - 自动更新系统
 
 使用方式：
     from .auto_updater import AutoUpdater
-    updater = AutoUpdater(current_version="0.4.6", repo="180lisilence/woldvein0.3-0.4")
-    has_update, latest_version, download_url = updater.check_update()
+    updater = AutoUpdater(current_version="0.5.0")
+    has_update, latest_version, download_url, notes = updater.check_update()
     if has_update:
         success, msg = updater.download_and_install(download_url)
+
+更新源优先级：config.update_url（自定义服务器）> GitHub Release（默认仓库）。
 """
 import os
 import sys
@@ -22,9 +24,15 @@ import hashlib
 import shutil
 import tempfile
 import datetime
+import threading
 
 from .logger import log, log_success, log_error, log_warning
 from .atomic_file import atomic_write_json
+
+try:
+    from .constants import TRAINER_REPO
+except Exception:
+    TRAINER_REPO = "180lisilence/woldvein_trainer"
 
 
 class AutoUpdater:
@@ -33,12 +41,12 @@ class AutoUpdater:
     def __init__(self, current_version, repo=None, update_url=None):
         """
         参数：
-            current_version: 当前版本号，如 "0.4.6"
-            repo: GitHub 仓库，如 "180lisilence/woldvein0.3-0.4"（可选）
+            current_version: 当前版本号，如 "0.5.0"
+            repo: GitHub 仓库（可选；缺省取 constants.TRAINER_REPO）
             update_url: 自定义更新服务器URL（可选，优先于GitHub）
         """
         self.current_version = current_version
-        self.repo = repo
+        self.repo = repo or TRAINER_REPO
         self.update_url = update_url
         self._temp_dir = None
 
@@ -322,3 +330,52 @@ def check_for_updates(current_version, repo=None):
     """
     updater = AutoUpdater(current_version, repo=repo)
     return updater.check_update()
+
+
+def start_background_check(config=None, current_version=None, on_done=None):
+    """后台非阻塞检查更新，不卡 UI 主线程。
+
+    参数：
+        config: 配置字典（可选，读取 update_url 自定义源）
+        current_version: 当前版本号（缺省取 constants.APP_VERSION）
+        on_done: 完成回调 on_done(result: dict)，回调内自行做 UI 线程编组。
+
+    返回：
+        threading.Thread（daemon）；检查在后台进行，结果只记日志并回调。
+    """
+    if current_version is None:
+        try:
+            from .constants import APP_VERSION
+            current_version = APP_VERSION
+        except Exception:
+            current_version = "0.0.0"
+
+    update_url = ""
+    if isinstance(config, dict):
+        update_url = (config.get("update_url") or "").strip()
+
+    def _worker():
+        result = {"has_update": False, "version": current_version,
+                  "download_url": None, "notes": "", "error": None}
+        try:
+            updater = AutoUpdater(current_version, update_url=update_url or None)
+            has_update, latest, url, notes = updater.check_update()
+            result.update(has_update=has_update, version=latest,
+                          download_url=url, notes=notes)
+            if has_update:
+                log_success(f"[更新] 发现新版本 {latest}（当前 {current_version}）")
+            else:
+                log(f"[更新] 当前已是最新版本 {current_version}")
+        except Exception as e:
+            result["error"] = str(e)
+            log_error(f"[更新] 后台检查失败: {e}")
+        finally:
+            if callable(on_done):
+                try:
+                    on_done(result)
+                except Exception as cb_err:
+                    log_error(f"[更新] 完成回调异常: {cb_err}")
+
+    t = threading.Thread(target=_worker, daemon=True, name="woldvein-update-check")
+    t.start()
+    return t
