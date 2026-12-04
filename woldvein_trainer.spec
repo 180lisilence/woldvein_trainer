@@ -7,17 +7,23 @@ block_cipher = None
 # SPECPATH 由 PyInstaller 注入：本 spec 文件所在目录（即项目根），勿硬编码绝对路径
 PROJECT_DIR = os.path.abspath(SPECPATH) if 'SPECPATH' in globals() else os.path.dirname(os.path.abspath(__file__))
 
+# 随行 DLL 由独立 DLL 编译作业 / 本地打包产出，源码树与 CI 检出可能不带 dist/。
+# 仅在 DLL 实际存在时打入；缺失时 EXE 仍可独立构建，DLL 作为随行 sidecar 单独分发。
+_datas = [
+    ('assets', 'assets'),
+    ('locales', 'locales'),
+    ('presets', 'presets'),
+    ('config.json', '.'),
+]
+_dll_src = os.path.join(PROJECT_DIR, 'dist', 'woldvein_trainer.dll')
+if os.path.isfile(_dll_src):
+    _datas.insert(0, ('dist/woldvein_trainer.dll', 'dist'))
+
 a = Analysis(
     ['main.py'],
     pathex=[PROJECT_DIR],
     binaries=[],
-    datas=[
-        ('dist/woldvein_trainer.dll', 'dist'),
-        ('assets', 'assets'),
-        ('locales', 'locales'),
-        ('presets', 'presets'),
-        ('config.json', '.'),
-    ],
+    datas=_datas,
     hiddenimports=[
         'tkinter',
         'tkinter.ttk',
