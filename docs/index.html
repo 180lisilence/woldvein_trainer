@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>平野孤鸿修改器 v0.5.0 · Windows PC</title>
+<meta name="description" content="平野孤鸿 Windows 桌面修改器 v0.5.0：注入器随行打包，离线 / 优化 / 存档等功能可用。">
+<style>
+:root{--bg:#F5F6F2;--card:#FFFFFF;--accent:#0FA87F;--text:#1B2320;--dim:#6B7A74;--line:#E6EAE5;--mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;padding:28px 16px 64px;max-width:720px;margin:0 auto;line-height:1.6}
+h1{font-size:28px;margin:0 0 6px}
+h2{font-size:17px;margin:28px 0 12px}
+.sub{color:var(--dim);font-size:14px;margin:0}
+.badge{display:inline-block;background:#E4F1EA;color:var(--accent);border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+a.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600}
+a.btn.alt{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+a.link{color:var(--accent);text-decoration:none}
+.meta{color:var(--dim);font-size:12px;margin-top:8px}
+ul{margin:6px 0;padding-left:20px}
+li{margin:6px 0}
+code,pre{font-family:var(--mono)}
+pre{background:#F2F5F1;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:12px}
+.mono{font-family:var(--mono);font-size:12px;word-break:break-all}
+.shot{width:100%;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.shot img{width:100%;border-radius:12px;display:block}
+.shot figcaption{color:var(--dim);font-size:12px;margin-top:6px}
+footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;font-size:13px}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>平野孤鸿修改器</h1>
+  <p class="sub">
+    <span class="badge">v0.5.0</span><span class="badge">Windows PC</span><span class="badge">单机工具</span>
+  </p>
+  <p class="sub" style="margin-top:10px">主程序 exe 与注入器随行打包；注入器不可用时，离线 / 优化 / 存档等页面照常可用。</p>
+</header>
+
+<section class="card">
+  <div class="row">
+    <a class="btn" href="https://lizyi.asia:8443/updater/inbox/20_com.woldvein.trainer_1_0.5.0.zip">市场包下载（反代）</a>
+    <a class="btn alt" href="http://59.110.105.227:8081/updater/inbox/20_com.woldvein.trainer_1_0.5.0.zip">源1 直连下载</a>
+    <a class="btn alt" href="https://github.com/180lisilence/woldvein_trainer/releases/download/v0.5.0/woldvein_trainer0.5.0.zip">GitHub Release 资产</a>
+  </div>
+  <dl class="kv" style="margin-top:12px">
+    <dt>包名</dt><dd><code>com.woldvein.trainer</code></dd>
+    <dt>版本</dt><dd>0.5.0（versionCode 1）</dd>
+    <dt>体积</dt><dd>14,985,699 B（约 14.29 MB）</dd>
+    <dt>平台</dt><dd>Windows 桌面端，解压后运行 <code>woldvein_trainer.exe</code></dd>
+  </dl>
+</section>
+
+<h2>校验信息</h2>
+<div class="card">
+  <div class="meta">MD5</div>
+  <div class="mono">3d698783ba2b9e03f39e1905c67aae14</div>
+  <div class="meta" style="margin-top:10px">SHA-256</div>
+  <div class="mono">b9865254064b8107d23e3f73bbb7072d8e3dc765676ee1f877bfe18fb13ccc62</div>
+</div>
+
+<h2>功能特性</h2>
+<div class="card">
+  <ul>
+    <li>注入器随行打包，定位失败时进入降级兜底，修改器离线 / 优化 / 存档等页面不受影响。</li>
+    <li>打包链路加固：界面资源与隐藏导入补齐；关闭 UPX 以降低被杀软误报的概率。</li>
+    <li>优化档位含「极致档」；支持预设配置、多语言界面与存档管理。</li>
+    <li>本地单机运行，进程读取与注入仅作用于目标游戏，不上传个人数据。</li>
+  </ul>
+</div>
+
+<h2>包内结构</h2>
+<div class="card">
+<pre>woldvein_trainer.exe
+woldvein_trainer.dll
+injector/woldvein_injector0.4.7/
+assets/  locales/  presets/  docs/
+config.json  README.md  CHANGELOG.md</pre>
+</div>
+
+<h2>界面预览</h2>
+<figure class="shot">
+  <img src="offline_panel.png" alt="离线面板预览">
+  <figcaption>离线面板</figcaption>
+</figure>
+<figure class="shot">
+  <img src="perf_panel.png" alt="优化面板预览">
+  <figcaption>优化面板</figcaption>
+</figure>
+
+<h2>相关链接</h2>
+<div class="card">
+  <ul>
+    <li><a class="link" href="https://github.com/180lisilence/woldvein_trainer">源码仓库</a></li>
+    <li><a class="link" href="https://github.com/180lisilence/woldvein_trainer/releases/tag/v0.5.0">v0.5.0 Release 归档</a></li>
+    <li><a class="link" href="https://lizyi.asia:8443/updater/">应用市场门户</a></li>
+  </ul>
+</div>
+
+<footer>
+  开发者 180lisilence · 页面更新于 2026-12-04 · 本页由 GitHub Pages 静态托管
+</footer>
+
+</body>
+</html>
