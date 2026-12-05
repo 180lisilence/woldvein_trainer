@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.2",
-  "versionCode": 3,
-  "asset": "woldvein_trainer0.5.2.zip",
-  "size": 16672926,
-  "md5": "dac39a37a318f6711257313e24d8b73e",
-  "sha256": "4dcd9681300ab617fea3bafe45744f541e4cee48292a8a0eefc61517fac8251a",
+  "versionName": "0.5.3",
+  "versionCode": 4,
+  "asset": "woldvein_trainer0.5.3.zip",
+  "size": 16677894,
+  "md5": "5d3df7eb318a29cc7404c0248a053828",
+  "sha256": "4452f0e9be80303864069f06698ed677a03a62ca1ce1fa1c1450fc4618fe0f0f",
   "updatedAt": "2026-12-06",
-  "notes": "v0.5.2：修复离线补丁自检误报缺 steam_api64.dll；自检失败理由写入日志；接入新城建星芒图标。"
+  "notes": "v0.5.3：存档列表条目小字改为显示创建日期；新增「解析存档」模块，离线只读解析并展示游戏内时间/环境/资源；修复存档名中文乱码（GBK/UTF-8 兜底还原）。"
 }

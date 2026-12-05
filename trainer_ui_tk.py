@@ -126,6 +126,18 @@ except Exception:
 VERSION = f"v{APP_VERSION}"  # 版本号唯一源：src/constants.py::APP_VERSION
 
 
+def _decode_save_text(value):
+    """meta 内中文字段按 latin-1 保留了原始字节，依次 gbk / utf-8 兜底还原。"""
+    if not isinstance(value, str) or not value:
+        return value if value is not None else ""
+    for enc in ("gbk", "utf-8"):
+        try:
+            return value.encode("latin-1").decode(enc)
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+    return value
+
+
 # ============================================================
 # 主窗口
 # ============================================================
@@ -456,7 +468,8 @@ class TrainerApp:
                 ("","系统侧优化","锁独显 / 关全屏优化",False),
                 ("","还原","回滚到备份的原始配置",False)],
             4: [("","存档列表","查看存档",False),("","存档备份","备份存档",False),
-                ("","存档恢复","恢复备份",False),("","清理备份","清理旧备份",False)],
+                ("","存档恢复","恢复备份",False),("","清理备份","清理旧备份",False),
+                ("","解析存档","离线解析存档状态",False)],
             5: [("","进程监控","内存/CPU/状态",False)],
             6: [("","资源修改","0.3.1 首页改资源面板（复刻）",False)],
             7: [("","安装/卸载","部署或还原离线补丁",True),
@@ -1965,6 +1978,9 @@ class TrainerApp:
 
     # ===== 存档页 =====
     def _build_save(self, func):
+        if func == 4:
+            self._build_save_parser()
+            return
         g = self._group("💾 存档管理")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
@@ -2026,37 +2042,122 @@ class TrainerApp:
             return candidates[0][0]
         return storage
 
-    def _save_summary_text(self, fpath):
-        """离线只读解析 .boh，返回一行状态摘要；失败返回 None。"""
+    def _read_save_detail(self, fpath):
+        """离线只读解析 .boh，返回结构化详情；失败返回 {"ok": False, "error": ...}。"""
         try:
             info = save_codec.read_boh(fpath)
-            if not info.get("body"):
-                return None
-            ser = save_codec.parse_body(info["body"]).get("Serialization", {})
+        except Exception as e:
+            return {"ok": False, "error": f"读取容器失败: {e}"}
+        body = info.get("body")
+        if not body:
+            return {"ok": False, "error": "存档正文为空（可能不是有效 .boh）"}
+        try:
+            ser = save_codec.parse_body(body).get("Serialization", {})
             s = save_fields.summarize(ser)
         except Exception as e:
-            log_info(f"存档解析失败 {os.path.basename(fpath)}: {e}")
-            return None
+            return {"ok": False, "error": f"正文解析失败: {e}"}
+        return {
+            "ok": True,
+            "meta": info.get("meta") or {},
+            "time": s["time"],
+            "env": s["env"],
+            "resources": s["resources"],
+            "object_count": s["object_count"],
+        }
 
-        meta = info.get("meta") or {}
-        t, env, res = s["time"], s["env"], s["resources"]
-        parts = []
+    # ===== 解析存档模块 =====
+    def _build_save_parser(self):
+        g = self._group("🔍 解析存档")
+        bar = tk.Frame(g, bg=COLORS["bg_card"])
+        bar.pack(fill=tk.X, padx=16, pady=12)
+        tk.Label(bar, text="存档文件:", font=(FONT, 10),
+                bg=COLORS["bg_card"], fg=COLORS["fg_muted"]).pack(side=tk.LEFT)
+        save_dir = self._get_save_dir()
+        boh = sorted(f for f in os.listdir(save_dir) if f.lower().endswith(".boh")) \
+            if os.path.isdir(save_dir) else []
+        self.parser_var = tk.StringVar(value=boh[0] if boh else "")
+        self.parser_combo = ttk.Combobox(bar, textvariable=self.parser_var, values=boh,
+                                        state="readonly", width=42, font=(FONT, 10))
+        self.parser_combo.pack(side=tk.LEFT, padx=6)
+        self.parser_combo.bind("<<ComboboxSelected>>", lambda e: self._parse_selected_save())
+        self._btn(bar, "🔍 解析", "primary", self._parse_selected_save).pack(side=tk.LEFT, padx=5)
+        self._btn(bar, "🔄 刷新", "normal", self._rebuild_current_page).pack(side=tk.LEFT, padx=5)
+
+        self.parser_result = tk.Text(g, font=("Consolas", 11), bg=COLORS["bg_card"],
+                                    fg=COLORS["fg"], relief=tk.FLAT, wrap=tk.WORD, height=18)
+        self.parser_result.pack(fill=tk.BOTH, expand=True, padx=16, pady=8)
+        self.parser_result.config(state=tk.DISABLED)
+        if not boh:
+            self._set_parser_text("存档目录下没有 .boh 文件。")
+        else:
+            self._parse_selected_save()
+
+    def _parse_selected_save(self):
+        name = self.parser_var.get().strip()
+        save_dir = self._get_save_dir()
+        fpath = os.path.join(save_dir, name) if name else ""
+        if not name or not os.path.exists(fpath):
+            self._set_parser_text("请先选择一个有效的存档文件。")
+            return
+        detail = self._read_save_detail(fpath)
+        if not detail["ok"]:
+            self._set_parser_text("解析失败：" + detail["error"])
+            log_error(f"存档解析失败 {name}: {detail['error']}")
+            return
+
+        meta = detail["meta"]
+        level = meta.get("tbLevelInfo") or {}
+        title = _decode_save_text(meta.get("szName")) or os.path.splitext(name)[0]
+        lines = [f"存档：{title}"]
+        lv_name = _decode_save_text(level.get("inputName"))
+        if lv_name:
+            lines.append(f"存档名：{lv_name}")
+
+        t = detail["time"]
+        lines.append("")
+        lines.append("【游戏内时间】")
         if t.get("m_nYear") is not None:
-            parts.append("第%s年%s月 季节%s 第%s天" % (
+            lines.append("  第 %s 年 %s 月 · 季节 %s · 第 %s 天" % (
                 t.get("m_nYear"), t.get("m_nMonth"), t.get("m_nSeason"), t.get("m_nDay")))
-        if env.get("m_nCurWeather") is not None:
-            parts.append("天气%s 风%s 灾害%s" % (
-                env.get("m_nCurWeather"), env.get("m_nCurWindLevel"), env.get("m_nCurDisaster")))
-        money = res.get(1, {}).get("value")
-        pop = res.get(7, {}).get("value")
-        popmax = res.get(8, {}).get("value")
-        if money is not None:
-            parts.append("金钱%s" % (int(money) if float(money).is_integer() else round(money, 1)))
-        if pop is not None:
-            parts.append("人口%s/%s" % (int(pop), int(popmax) if popmax is not None else "?"))
-        name = meta.get("szName")
-        prefix = f"{name} · " if name else ""
-        return prefix + " ｜ ".join(parts) if parts else "（无可读状态）"
+        else:
+            lines.append("  （未读取到时间字段）")
+        if t.get("m_nHour") is not None:
+            lines.append(f"  时辰：{t['m_nHour']}")
+
+        env = detail["env"]
+        lines.append("")
+        lines.append("【环境】")
+        if env:
+            if env.get("m_nCurWeather") is not None:
+                lines.append("  天气：%s　风：%s　灾害：%s" % (
+                    env.get("m_nCurWeather"), env.get("m_nCurWindLevel", "?"),
+                    env.get("m_nCurDisaster", "?")))
+            if env.get("m_nCurSeason") is not None:
+                lines.append(f"  季节：{env['m_nCurSeason']}")
+        else:
+            lines.append("  （未读取到环境字段）")
+
+        res = detail["resources"]
+        lines.append("")
+        lines.append("【资源】")
+        if res:
+            for _, item in res.items():
+                val = item["value"]
+                val_txt = int(val) if isinstance(val, float) and val.is_integer() else round(val, 1)
+                lines.append(f"  {item['name']}：{val_txt}")
+        else:
+            lines.append("  （未读取到资源字段）")
+
+        lines.append("")
+        lines.append(f"对象条目数：{detail['object_count']}")
+        self._set_parser_text("\n".join(lines))
+        log_success(f"存档解析完成：{name}")
+
+    def _set_parser_text(self, text):
+        self.parser_result.config(state=tk.NORMAL)
+        self.parser_result.delete("1.0", tk.END)
+        self.parser_result.insert("1.0", text)
+        self.parser_result.config(state=tk.DISABLED)
 
     def _refresh_saves(self):
         for w in self.save_list_frame.winfo_children():
@@ -2076,6 +2177,7 @@ class TrainerApp:
         for f in sorted(files):
             fpath = os.path.join(save_dir, f)
             mtime = datetime.fromtimestamp(os.path.getmtime(fpath)).strftime("%Y-%m-%d %H:%M")
+            cdate = datetime.fromtimestamp(os.path.getctime(fpath)).strftime("%Y-%m-%d")
             size = os.path.getsize(fpath)
             box = tk.Frame(self.save_list_frame, bg=COLORS["bg_card"])
             box.pack(fill=tk.X, pady=3)
@@ -2086,12 +2188,9 @@ class TrainerApp:
             tk.Label(row, text=f"  {mtime}  {size//1024}KB", font=(FONT, 10),
                     bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
             self._btn(row, "备份", "normal", lambda p=fpath: self._backup_file(p)).pack(side=tk.RIGHT, padx=3)
-            if f.lower().endswith(".boh"):
-                summary = self._save_summary_text(fpath)
-                note = summary or "（存档无法解析）"
-                tk.Label(box, text=note, font=(FONT, 9), bg=COLORS["bg_card"],
-                        fg=COLORS["fg_muted"], anchor="w", wraplength=520,
-                        justify=tk.LEFT).pack(anchor=tk.W, padx=24)
+            tk.Label(box, text=f"{cdate} 创建", font=(FONT, 9), bg=COLORS["bg_card"],
+                    fg=COLORS["fg_muted"], anchor="w", wraplength=520,
+                    justify=tk.LEFT).pack(anchor=tk.W, padx=24)
         log_info(f"找到 {len(files)} 个存档文件")
 
     def _backup_save(self):
@@ -2608,6 +2707,7 @@ Steam AppID：{STEAM_APP_ID}
 - 高级工具（时间/天气/NPC/建造/城市/成就/天赋/灾害等）
 - 一键全开作弊
 - 存档管理（备份/恢复/清理）
+- 存档解析（离线只读查看时间/环境/资源）
 - 热键管理
 - MOD管理（散文件检测/安装/卸载）
 
