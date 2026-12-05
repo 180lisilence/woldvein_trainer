@@ -14,6 +14,8 @@ build/
 # 二进制产物
 *.exe
 *.dll
+# 离线化载荷模拟器 dll 属随包素材，必须入库，否则 onefile 内嵌目录会缺它
+!assets/offline_crack/steam_api64.dll
 *.pdb
 *.lib
 *.exp

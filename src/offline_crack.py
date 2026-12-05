@@ -41,6 +41,7 @@ woldvein Trainer v0.5.0 - 离线化模块（绕开金山 XG SDK 渠道登录）
 import os
 import io
 import re
+import sys
 import time
 import shutil
 import subprocess
@@ -118,19 +119,116 @@ def payload_dir():
     return os.path.join(PROJECT_ROOT, "assets", PAYLOAD_DIRNAME)
 
 
+# 需要随包携带的全部载荷（模拟器 dll + 4 个 lua 散文件）
+_PAYLOAD_FILES = [EMU_DLL_NAME] + LUA_PAYLOADS
+
+
+def _candidate_payload_dirs():
+    """列出排查 payload 时需要核对的候选目录（标签, 绝对路径）。
+
+    frozen onefile 下代码解压到 sys._MEIPASS，外置平铺在 exe 同级目录；
+    源码模式下只有 PROJECT_ROOT 一个候选。
+    """
+    dirs = [("解析目录(PROJECT_ROOT)", payload_dir())]
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            dirs.append(("onefile 解压目录(_MEIPASS)",
+                         os.path.join(meipass, "assets", PAYLOAD_DIRNAME)))
+        exe_dir = os.path.dirname(getattr(sys, "executable", "") or "")
+        if exe_dir:
+            dirs.append(("exe 同级外置目录",
+                         os.path.join(exe_dir, "assets", PAYLOAD_DIRNAME)))
+    return dirs
+
+
+def _payload_diagnosis(reason, missing=None, zero=None):
+    """把 payload 不齐的具体理由写进日志。
+
+    UI 弹窗只给一句结论，排查细节（运行模式、候选目录、逐项存在性、
+    目录实际清单）全部落到日志文件，便于事后定位是打包漏带还是路径解析错。
+    本函数自身不抛异常。
+    """
+    missing = missing or []
+    zero = zero or []
+    try:
+        log_error("[离线] 内置补丁自检失败：%s" % reason)
+        log_error("[离线] 运行模式=%s; executable=%s; _MEIPASS=%s" % (
+            "frozen(打包)" if getattr(sys, "frozen", False) else "源码",
+            getattr(sys, "executable", "?"),
+            getattr(sys, "_MEIPASS", "<无>"),
+        ))
+        for label, d in _candidate_payload_dirs():
+            exists = os.path.isdir(d)
+            log_error("[离线] 候选[%s] 目录=%s 存在=%s" % (label, d, exists))
+            if not exists:
+                continue
+            try:
+                entries = []
+                for cur, _ds, files in os.walk(d):
+                    for f in files:
+                        fp = os.path.join(cur, f)
+                        rel = os.path.relpath(fp, d)
+                        entries.append("%s (%d B)" % (rel, os.path.getsize(fp)))
+                log_error("[离线]   目录实际文件: %s" %
+                          (", ".join(entries) if entries else "<空目录>"))
+            except Exception as e:
+                log_error("[离线]   列举目录失败: %s" % e)
+
+        p = payload_dir()
+        for rel in _PAYLOAD_FILES:
+            fp = os.path.join(p, rel)
+            if not os.path.isfile(fp):
+                log_error("[离线]   [缺失] %s -> %s" % (rel, fp))
+            elif os.path.getsize(fp) == 0:
+                log_error("[离线]   [空文件] %s -> %s" % (rel, fp))
+            else:
+                log_error("[离线]   [存在] %s (%d B)" % (rel, os.path.getsize(fp)))
+
+        if missing:
+            log_error("[离线] 缺失清单: %s" %
+                      ", ".join(os.path.basename(m) for m in missing))
+        if zero:
+            log_error("[离线] 空文件清单: %s" %
+                      ", ".join(os.path.basename(z) for z in zero))
+        log_error("[离线] 提示: onefile 打包需确认模拟器 dll 已随 assets 打入临时解压目录；"
+                  "若外置目录有 dll 而 _MEIPASS 内缺失，属打包漏带二进制。")
+    except Exception as e:
+        try:
+            log_error("[离线] 生成 payload 诊断失败: %s" % e)
+        except Exception:
+            pass
+
+
 def payload_ready():
-    """payload 是否齐备。返回 (bool, 说明)"""
+    """payload 是否齐备。返回 (bool, 说明)。
+
+    不齐时把详细理由写入日志（_payload_diagnosis），返回给 UI 的文案保持简洁。
+    """
     p = payload_dir()
     if not os.path.isdir(p):
-        return False, "payload 目录不存在：%s" % p
-    miss = []
-    if not os.path.isfile(os.path.join(p, EMU_DLL_NAME)):
-        miss.append(EMU_DLL_NAME)
-    for rel in LUA_PAYLOADS:
-        if not os.path.isfile(os.path.join(p, rel)):
+        _payload_diagnosis("payload 目录不存在")
+        return False, "payload 目录不存在：%s（理由详见日志）" % p
+
+    miss, zero = [], []
+    for rel in _PAYLOAD_FILES:
+        fp = os.path.join(p, rel)
+        if not os.path.isfile(fp):
             miss.append(rel)
-    if miss:
-        return False, "payload 缺 %d 个文件：%s" % (len(miss), ", ".join(os.path.basename(m) for m in miss))
+        elif os.path.getsize(fp) == 0:
+            zero.append(rel)
+
+    if miss or zero:
+        _payload_diagnosis("payload 文件缺失或为空", missing=miss, zero=zero)
+        parts = []
+        if miss:
+            parts.append("缺 %d 个文件：%s" % (
+                len(miss), ", ".join(os.path.basename(m) for m in miss)))
+        if zero:
+            parts.append("空文件 %d 个：%s" % (
+                len(zero), ", ".join(os.path.basename(z) for z in zero)))
+        return False, "；".join(parts) + "（理由详见日志）"
+
     return True, "payload 齐备（模拟器 dll + %d 个 lua 散文件）" % len(LUA_PAYLOADS)
 
 
@@ -538,6 +636,7 @@ def last_login(game_path=None):
 def self_check(game_path=None):
     """模块自检：payload + 游戏路径 + 状态三项。返回 (通过数, 总数, 明细列表)"""
     items = []
+    _pr = payload_ready()
 
     def add(name, fn):
         try:
@@ -546,7 +645,7 @@ def self_check(game_path=None):
             ok, detail = False, "%s: %s" % (type(e).__name__, e)
         items.append((bool(ok), name, detail))
 
-    add("payload 齐备", lambda: (payload_ready()[0], payload_ready()[1]))
+    add("payload 齐备", lambda: (_pr[0], _pr[1]))
     add("游戏路径有效", lambda: (os.path.isfile(os.path.join(resolve_game_path(game_path), GAME_EXE_REL)),
                                  resolve_game_path(game_path)))
     add("状态可查询", lambda: (status(game_path)["ok"], status(game_path)["summary"]))
