@@ -32,6 +32,7 @@ if PROJECT_ROOT not in sys.path:
 
 from src.lua_engine import execute_lua_safe
 from src.logger import log, log_success, log_error, log_warning
+from src.constants import FAME_ADD_AMOUNT
 
 
 # ============================================================
@@ -613,7 +614,7 @@ def probe_reputation():
     return execute_lua_safe(LUA_REPUTATION_PROBE, timeout=8.0)
 
 
-def add_reputation(amount=10000):
+def add_reputation(amount=FAME_ADD_AMOUNT):
     """增加知名度（双存储：ChangeReputation + ChangeReputationBase）"""
     log(f"增加知名度 {amount} ...")
     code = LUA_REPUTATION_ADD.replace("__DELTA__", str(amount))

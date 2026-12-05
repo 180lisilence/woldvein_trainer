@@ -23,12 +23,13 @@ import threading
 
 from .logger import log, log_success, log_error, log_warning
 from .atomic_file import atomic_write_text, atomic_write_json
+from .constants import APP_DIR_NAME
 
 
 class CrashReporter:
     """崩溃报告收集器"""
 
-    def __init__(self, report_dir=None, app_name="woldvein_trainer"):
+    def __init__(self, report_dir=None, app_name=APP_DIR_NAME):
         """
         参数：
             report_dir: 报告保存目录

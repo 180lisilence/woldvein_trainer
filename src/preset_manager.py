@@ -27,6 +27,7 @@ import shutil
 
 from .logger import log, log_success, log_error, log_warning
 from .atomic_file import atomic_write_json
+from .constants import APP_DIR_NAME
 
 # 预设目录
 def _bootstrap_presets(dest_dir, meipass):
@@ -69,7 +70,7 @@ def get_presets_dir():
         except OSError:
             fallback = os.path.join(
                 os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
-                "woldvein_trainer", "presets")
+                APP_DIR_NAME, "presets")
             os.makedirs(fallback, exist_ok=True)
             _bootstrap_presets(fallback, meipass)
             return fallback

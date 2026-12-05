@@ -219,7 +219,7 @@ class TestInstallUninstall(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="oc_game2_")
         self.addCleanup(shutil.rmtree, d, True)
         os.makedirs(os.path.join(d, "bin64"), exist_ok=True)
-        with open(os.path.join(d, "bin64", "BalladsOfHongye.exe"), "wb") as f:
+        with open(os.path.join(d, "bin64", oc.GAME_PROCESS), "wb") as f:
             f.write(b"MZ fake")
         shutil.copy2(os.path.join(oc.payload_dir(), oc.EMU_DLL_NAME),
                      os.path.join(d, "bin64", oc.EMU_DLL_NAME))

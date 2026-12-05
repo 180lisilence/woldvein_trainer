@@ -19,7 +19,7 @@ woldvein_trainer v0.5.0 — 注入器客户端
 import os
 import sys
 
-from src.constants import APP_VERSION
+from src.constants import APP_VERSION, STEAM_APP_ID
 
 REQUIRED_INJECTOR_VERSION = "0.4.7"
 INJECTOR_DIR_NAME = "woldvein_injector0.4.7"
@@ -171,7 +171,7 @@ class InjectorClient:
     def get_process_modules_ex(self, pid):
         return self._api.get_process_modules_ex(pid)
 
-    def launch_game(self, steam_app_id="2656540"):
+    def launch_game(self, steam_app_id=STEAM_APP_ID):
         return self._api.launch_game(steam_app_id)
 
     def health_check(self):

@@ -11,10 +11,11 @@ v0.4.8 起实现已迁到独立的注入器产品 v0.4.7（v0.5.0 沿用），�
 """
 import os
 
+from ..constants import GAME_EXE_NAME, GAME_PROCESS_WHITELIST, STEAM_APP_ID
 from ..injector_client import get_client, try_get_client, locate_injector
 
-GAME_PROCESS_NAME = "BalladsOfHongye.exe"
-PROCESS_WHITELIST = ["balladsofhongye.exe"]
+GAME_PROCESS_NAME = GAME_EXE_NAME
+PROCESS_WHITELIST = GAME_PROCESS_WHITELIST
 
 # 最近一次降级原因，UI 可读取后提示用户（不致命）
 last_error = None
@@ -173,7 +174,7 @@ def get_process_modules_ex(pid):
         return []
 
 
-def launch_game(steam_app_id="2656540"):
+def launch_game(steam_app_id=STEAM_APP_ID):
     client, fallback = _safe(None)
     if client is None:
         return fallback

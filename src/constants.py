@@ -28,8 +28,15 @@ STEAM_RUN_URL = "steam://run/" + STEAM_APP_ID
 DEFAULT_GAME_PATH = r"D:\steam\steamapps\common\BalladsOfHongye_CN"
 # 游戏主程序（相对 game_path）
 GAME_EXE_REL = r"bin64\BalladsOfHongye.exe"
+# 游戏进程名（由 GAME_EXE_REL 派生，避免进程名在各模块重复写死）
+GAME_EXE_NAME = os.path.basename(GAME_EXE_REL)
+# 进程名匹配白名单（含小写，供不区分大小写的枚举比对）
+GAME_PROCESS_WHITELIST = [GAME_EXE_NAME, GAME_EXE_NAME.lower()]
 # Lua 散文件目录（Mod 核心通道，相对 game_path）
 SIM_COMMON_REL = "sim_common"
+
+# 应用在用户可写目录（LOCALAPPDATA 等）下使用的目录名（带下划线，区别于展示用 APP_NAME）
+APP_DIR_NAME = "woldvein_trainer"
 
 # ---------------------------------------------------------------- 项目路径
 # src/ 的上一级 = 项目根目录

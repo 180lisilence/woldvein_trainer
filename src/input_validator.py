@@ -17,6 +17,11 @@ woldvein Trainer v0.4.6 - 输入数值范围校验
         return
 """
 
+from .constants import (
+    BOOM_MAX_LEVEL, MAX_SKIP_DAYS, TIME_SPEED_MIN as _SPEED_MIN,
+    TIME_SPEED_MAX as _SPEED_MAX,
+)
+
 # int32 上限（Lua 数字和游戏内部通常用 32 位 int）
 INT32_MAX = 2147483647
 INT32_MIN = -2147483648
@@ -29,11 +34,11 @@ FAME_AMOUNT_MAX = 1000000  # 知名度单次增加上限
 HAPPINESS_MIN = 0
 HAPPINESS_MAX = 999  # 游戏内幸福度上限
 BOOM_LEVEL_MIN = 1
-BOOM_LEVEL_MAX = 14  # 鸿业满级（constants.BOOM_MAX_LEVEL）
+BOOM_LEVEL_MAX = BOOM_MAX_LEVEL  # 鸿业满级（constants.BOOM_MAX_LEVEL）
 SKIP_DAYS_MIN = 1
-SKIP_DAYS_MAX = 3600  # 10年（constants.MAX_SKIP_DAYS）
-TIME_SPEED_MIN = 0.05
-TIME_SPEED_MAX = 60.0
+SKIP_DAYS_MAX = MAX_SKIP_DAYS  # 10年（constants.MAX_SKIP_DAYS）
+TIME_SPEED_MIN = _SPEED_MIN
+TIME_SPEED_MAX = _SPEED_MAX
 
 
 def validate_int(value, min_val=None, max_val=None, field_name="数值"):

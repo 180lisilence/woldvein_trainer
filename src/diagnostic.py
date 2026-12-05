@@ -183,7 +183,8 @@ def _diagnose_game(game_pid=None, config=None):
             game_path = config.get("game_path", "")
             if game_path and os.path.exists(game_path):
                 # 检查关键文件
-                exe_path = os.path.join(game_path, "bin64", "BalladsOfHongye.exe")
+                from .constants import GAME_EXE_REL
+                exe_path = os.path.join(game_path, GAME_EXE_REL)
                 lua_dll = os.path.join(game_path, "bin64", "Lua5X64.dll")
                 save_dir = os.path.join(game_path, "storage", "offlineuser")
 

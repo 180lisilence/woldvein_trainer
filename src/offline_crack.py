@@ -57,7 +57,7 @@ except Exception:
 
 from .logger import log, log_success, log_error, log_warning
 from .constants import (
-    DEFAULT_GAME_PATH, GAME_EXE_REL, SIM_COMMON_REL, PROJECT_ROOT,
+    DEFAULT_GAME_PATH, GAME_EXE_REL, GAME_EXE_NAME, SIM_COMMON_REL, PROJECT_ROOT,
 )
 
 # ---------------------------------------------------------------- 常量
@@ -82,7 +82,7 @@ CONFIG_REL = "configs/config.cfg"
 CONFIG_BACKUP_REL = "configs/config.cfg.offline_bak"
 PUBLISH_LINE = "publish=0"
 
-GAME_PROCESS = "BalladsOfHongye.exe"
+GAME_PROCESS = GAME_EXE_NAME
 STEAM_PROCESS = "steam.exe"
 
 # 已验证的 payload 指纹（用于 status 里提示「payload 与验证过的版本一致」）

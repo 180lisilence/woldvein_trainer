@@ -899,7 +899,8 @@ def is_game_running(process_names=None):
     检测游戏进程是否在运行（用于提示「需要重启才生效」）。
     不依赖第三方库：Windows 走 ctypes EnumProcesses + 进程名比对，其它平台降级返回 False。
     """
-    names = process_names or ["BalladsOfHongye.exe"]
+    from .constants import GAME_PROCESS_WHITELIST
+    names = process_names or GAME_PROCESS_WHITELIST
     if ctypes is None or platform.system() != "Windows":
         return False
     try:
