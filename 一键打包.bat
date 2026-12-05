@@ -1,9 +1,9 @@
 @echo off
 chcp 936 >nul
 cd /d "%~dp0"
-title һ����� - ƽҰ�º��޸��� v0.5.0�����ߣ�
+title һ����� - ƽҰ�º��޸��������ߣ�
 echo ============================================================
-echo   ƽҰ�º��޸��� v0.5.0�����ߣ�
+echo   ƽҰ�º��޸��������ߣ�
 echo   spec : woldvein_trainer.spec
 echo   ģʽ : onefile
 echo   ���� : dist\woldvein_trainer.exe

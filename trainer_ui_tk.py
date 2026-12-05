@@ -43,7 +43,10 @@ from src import cheat_tools
 from src import npc_controller
 from src import save_codec, save_fields
 from src.hotkey_defs import HOTKEY_DEFS, get_default_hotkeys, get_hotkey_names
-from src.constants import APP_VERSION, DEFAULT_GAME_PATH, SIM_COMMON_REL, RESOURCE_ADD_AMOUNT, FAME_ADD_AMOUNT
+from src.constants import (
+    APP_VERSION, DEFAULT_GAME_PATH, SIM_COMMON_REL, RESOURCE_ADD_AMOUNT, FAME_ADD_AMOUNT,
+    STEAM_APP_ID, STEAM_RUN_URL,
+)
 
 # 新增模块导入（v0.4.6 UI集成）
 from src.i18n import get_i18n, t as i18n_t
@@ -847,7 +850,7 @@ class TrainerApp:
         log_info("正在启动游戏...")
         try:
             launch_game()
-            log_success("已请求启动游戏 (steam://run/2656540)")
+            log_success(f"已请求启动游戏 ({STEAM_RUN_URL})")
         except Exception as e:
             log_error(f"启动失败: {e}")
 
@@ -856,7 +859,7 @@ class TrainerApp:
         try:
             from src.config import load_config
             config = load_config()
-            game_path = config.get("game_path", r"D:\steam\steamapps\common\BalladsOfHongye_CN")
+            game_path = config.get("game_path", DEFAULT_GAME_PATH)
 
             # 补丁源文件（修改器自带）
             patch_src = os.path.join(
@@ -2592,7 +2595,7 @@ return err
         info = f"""平野孤鸿 全能修改器
 版本：{VERSION}
 游戏：平野孤鸿 (Ballads of Hongye)
-Steam AppID：2656540
+Steam AppID：{STEAM_APP_ID}
 
 技术栈：
 - Python + tkinter

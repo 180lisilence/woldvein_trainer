@@ -1,8 +1,12 @@
 ; 平野孤鸿修改器 Woldvein Trainer 安装脚本
 ; 使用 Inno Setup 6 编译
 
-#define MyAppName "Woldvein Trainer"
+; 版本唯一源：src/constants.py::APP_VERSION。
+; 编译安装包时由打包流程通过 /DMyAppVersion=<版本> 传入；下方字面量仅为命令行未传时的兜底。
+#ifndef MyAppVersion
 #define MyAppVersion "0.5.2"
+#endif
+#define MyAppName "Woldvein Trainer"
 #define MyAppPublisher "Woldvein"
 #define MyAppExeName "woldvein_trainer.exe"
 
