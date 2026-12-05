@@ -108,18 +108,22 @@ jobs:
     needs: [ test, lint ]
     if: github.event_name == 'push' || github.event_name == 'release'
     steps:
-      - name: 检出代码
+      - name: 检出 trainer 代码
         uses: actions/checkout@v4
 
-      - name: 设置 MSBuild
-        uses: microsoft/setup-msbuild@v2
+      - name: 检出注入器源码（独立公开仓库 woldvein_injector）
+        uses: actions/checkout@v4
+        with:
+          repository: 180lisilence/woldvein_injector
+          path: injector-src
 
       - name: 编译 DLL
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSPATH=%%i
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat"
           if not exist dist mkdir dist
-          cl /LD /O2 /W3 /Fe:dist\woldvein_trainer.dll src\injector\trainer.c /link /SUBSYSTEM:WINDOWS user32.lib kernel32.lib
+          cl /LD /O2 /W3 /Fe:dist\woldvein_trainer.dll injector-src\injector_core\injector\trainer.c /link /SUBSYSTEM:WINDOWS user32.lib kernel32.lib
           del trainer.obj
 
       - name: 上传 DLL
@@ -147,7 +151,6 @@ jobs:
 
       - name: 下载 DLL
         uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           name: woldvein_trainer_dll
           path: release/
