@@ -1,38 +1,38 @@
 @echo off
 chcp 936 >nul
 cd /d "%~dp0"
-title Ò»¼ü´ò°ü - Æ½Ò°¹ÂºèÐÞ¸ÄÆ÷ v0.5.0£¨Ö÷Ïß£©
+title Ò»ï¿½ï¿½ï¿½ï¿½ï¿½ - Æ½Ò°ï¿½Âºï¿½ï¿½Þ¸ï¿½ï¿½ï¿½ v0.5.0ï¿½ï¿½ï¿½ï¿½ï¿½ß£ï¿½
 echo ============================================================
-echo   Æ½Ò°¹ÂºèÐÞ¸ÄÆ÷ v0.5.0£¨Ö÷Ïß£©
+echo   Æ½Ò°ï¿½Âºï¿½ï¿½Þ¸ï¿½ï¿½ï¿½ v0.5.0ï¿½ï¿½ï¿½ï¿½ï¿½ß£ï¿½
 echo   spec : woldvein_trainer.spec
 echo   Ä£Ê½ : onefile
-echo   ²úÎï : dist\woldvein_trainer.exe
+echo   ï¿½ï¿½ï¿½ï¿½ : dist\woldvein_trainer.exe
 echo ============================================================
 echo.
 
 set "TOOLS=%~dp0..\..\tools"
 set "SELFTEST=%TOOLS%\post_build.py"
 
-set "PY=E:\pythonpath\python.exe"
+set "PY=E:\tool\pythonpath\python.exe"
 
 if not exist "%PY%" (
-  echo [´íÎó] Î´ÕÒµ½ Python: %PY%
-  echo        ÇëÐÞ¸Ä±¾ bat ÀïµÄ PY ±äÁ¿£¬Ö¸ÏòÄãµÄ Python
-  echo        ×¢Òâ: GUI ÏîÄ¿±ØÐëÓÃ´ø tkinter µÄ Python
-  echo        ^(ÍÐ¹Ü Python Í¨³£Ã»ÓÐ tkinter^)
+  echo [ï¿½ï¿½ï¿½ï¿½] Î´ï¿½Òµï¿½ Python: %PY%
+  echo        ï¿½ï¿½ï¿½Þ¸Ä±ï¿½ bat ï¿½ï¿½ï¿½ PY ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¸ï¿½ï¿½ï¿½ï¿½ï¿½ Python
+  echo        ×¢ï¿½ï¿½: GUI ï¿½ï¿½Ä¿ï¿½ï¿½ï¿½ï¿½ï¿½Ã´ï¿½ tkinter ï¿½ï¿½ Python
+  echo        ^(ï¿½Ð¹ï¿½ Python Í¨ï¿½ï¿½Ã»ï¿½ï¿½ tkinter^)
   pause
   exit /b 1
 )
 
-echo [1/3] »·¾³¼ì²é
+echo [1/3] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 "%PY%" -c "import sys;print('       Python', sys.version.split()[0])"
 "%PY%" -c "import PyInstaller" >nul 2>&1
 if errorlevel 1 (
-  echo       PyInstaller Î´°²×°£¬ÕýÔÚ°²×°...
+  echo       PyInstaller Î´ï¿½ï¿½×°ï¿½ï¿½ï¿½ï¿½ï¿½Ú°ï¿½×°...
   "%PY%" -m pip install pyinstaller
   if errorlevel 1 (
-    echo [´íÎó] PyInstaller °²×°Ê§°Ü
-    echo        ÇëÊÖ¶¯Ö´ÐÐ: "%PY%" -m pip install pyinstaller
+    echo [ï¿½ï¿½ï¿½ï¿½] PyInstaller ï¿½ï¿½×°Ê§ï¿½ï¿½
+    echo        ï¿½ï¿½ï¿½Ö¶ï¿½Ö´ï¿½ï¿½: "%PY%" -m pip install pyinstaller
     pause
     exit /b 1
   )
@@ -40,31 +40,31 @@ if errorlevel 1 (
 "%PY%" -c "import PyInstaller;print('       PyInstaller', PyInstaller.__version__)"
 
 echo.
-echo [2/3] ÇåÀí¾É¹¹½¨
+echo [2/3] ï¿½ï¿½ï¿½ï¿½ï¿½É¹ï¿½ï¿½ï¿½
 if exist build rmdir /s /q build
 if exist "dist\woldvein_trainer.exe" del /q "dist\woldvein_trainer.exe"
 
 echo.
-echo [3/4] ´ò°üÖÐ£¬ÇëÉÔºò ^(Ô¼ 10-60 Ãë^)...
-rem ÉÏÃæÒÑ×ÔÐÐ rmdir build£¬ÕâÀï²»ÔÙ¼Ó --clean£º--clean »á´¥·¢Ò»´Î
-rem ¼¸Ê®µ½ÉÏ°Ù¸öÎÄ¼þµÄÅúÁ¿É¾³ý£¬ÔÚÊÜ¹Ü¿Ø»·¾³Àï¿ÉÄÜ±»À¹½Øµ¼ÖÂ¹¹½¨ÖÐ¶Ï
+echo [3/4] ï¿½ï¿½ï¿½ï¿½Ð£ï¿½ï¿½ï¿½ï¿½Ôºï¿½ ^(Ô¼ 10-60 ï¿½ï¿½^)...
+rem ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ rmdir buildï¿½ï¿½ï¿½ï¿½ï¿½ï²»ï¿½Ù¼ï¿½ --cleanï¿½ï¿½--clean ï¿½á´¥ï¿½ï¿½Ò»ï¿½ï¿½
+rem ï¿½ï¿½Ê®ï¿½ï¿½ï¿½Ï°Ù¸ï¿½ï¿½Ä¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½É¾ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü¹Ü¿Ø»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü±ï¿½ï¿½ï¿½ï¿½Øµï¿½ï¿½Â¹ï¿½ï¿½ï¿½ï¿½Ð¶ï¿½
 "%PY%" -m PyInstaller --noconfirm woldvein_trainer.spec
 if errorlevel 1 (
   echo.
-  echo [Ê§°Ü] ´ò°ü³ö´í£¬Çë¿´ÉÏ·½´íÎóÐÅÏ¢
+  echo [Ê§ï¿½ï¿½] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ë¿´ï¿½Ï·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ï¢
   pause
   exit /b 1
 )
 
 echo.
-echo [4/4] ²úÎï×Ô¼ì ^(×ÊÔ´ÊÇ·ñÕæµÄ´ò½øÈ¥ / ×¢ÈëÆ÷ÊÇ·ñËæÐÐ^)
+echo [4/4] ï¿½ï¿½ï¿½ï¿½ï¿½Ô¼ï¿½ ^(ï¿½ï¿½Ô´ï¿½Ç·ï¿½ï¿½ï¿½Ä´ï¿½ï¿½È¥ / ×¢ï¿½ï¿½ï¿½ï¿½ï¿½Ç·ï¿½ï¿½ï¿½ï¿½ï¿½^)
 if not exist "%SELFTEST%" (
-  echo       ^(Î´ÕÒµ½ %SELFTEST%£¬Ìø¹ý×Ô¼ì^)
+  echo       ^(Î´ï¿½Òµï¿½ %SELFTEST%ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô¼ï¿½^)
 ) else (
   "%PY%" "%SELFTEST%" "%~dp0" "dist\woldvein_trainer.exe"
   if errorlevel 1 (
     echo.
-    echo [Ê§°Ü] ²úÎï×Ô¼ìÎ´Í¨¹ý£¬Çë¿´ÉÏ·½ [*] ÌõÄ¿
+    echo [Ê§ï¿½ï¿½] ï¿½ï¿½ï¿½ï¿½ï¿½Ô¼ï¿½Î´Í¨ï¿½ï¿½ï¿½ï¿½ï¿½ë¿´ï¿½Ï·ï¿½ [*] ï¿½ï¿½Ä¿
     pause
     exit /b 1
   )
@@ -73,11 +73,11 @@ if not exist "%SELFTEST%" (
 echo.
 echo ============================================================
 if exist "dist\woldvein_trainer.exe" (
-  echo   ´ò°üÍê³É
-  echo   ²úÎï: %CD%\dist\woldvein_trainer.exe
-  for %%F in ("dist\woldvein_trainer.exe") do echo   ´óÐ¡: %%~zF ×Ö½Ú
+  echo   ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+  echo   ï¿½ï¿½ï¿½ï¿½: %CD%\dist\woldvein_trainer.exe
+  for %%F in ("dist\woldvein_trainer.exe") do echo   ï¿½ï¿½Ð¡: %%~zF ï¿½Ö½ï¿½
 ) else (
-  echo   Î´ÕÒµ½ dist\woldvein_trainer.exe£¬Çë¼ì²éÉÏ·½Êä³ö
+  echo   Î´ï¿½Òµï¿½ dist\woldvein_trainer.exeï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ï¿½
 )
 echo ============================================================
 if /i not "%1"=="/nopause" pause
