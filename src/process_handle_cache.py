@@ -22,6 +22,11 @@ import atexit
 
 from .logger import log, log_error, log_warning
 
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
 # Windows API
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -39,7 +44,8 @@ _pid_alive_cache = {}  # {pid: last_check_time}
 
 def _is_process_alive(pid):
     """检查进程是否还在运行（轻量检查，不打开句柄）"""
-    import psutil
+    if psutil is None:
+        return False
     try:
         return psutil.pid_exists(pid)
     except Exception:
