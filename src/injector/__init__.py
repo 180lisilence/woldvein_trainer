@@ -175,6 +175,9 @@ def get_process_modules_ex(pid):
 
 
 def launch_game(steam_app_id=STEAM_APP_ID):
+    import re
+    if not re.fullmatch(r"\d{1,20}", str(steam_app_id or "")):
+        return None
     client, fallback = _safe(None)
     if client is None:
         return fallback

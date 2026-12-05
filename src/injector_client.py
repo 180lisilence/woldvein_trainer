@@ -172,6 +172,9 @@ class InjectorClient:
         return self._api.get_process_modules_ex(pid)
 
     def launch_game(self, steam_app_id=STEAM_APP_ID):
+        import re
+        if not re.fullmatch(r"\d{1,20}", str(steam_app_id or "")):
+            return False
         return self._api.launch_game(steam_app_id)
 
     def health_check(self):
