@@ -108,6 +108,7 @@ exe = EXE(
     a.datas,
     [],
     name='woldvein_trainer',
+    icon=os.path.join(PROJECT_DIR, 'assets', 'app.ico'),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
