@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>平野孤鸿修改器 v0.5.2 · Windows PC</title>
-<meta name="description" content="平野孤鸿 Windows 桌面修改器 v0.5.2：注入器随行打包，离线 / 优化 / 存档解析等功能可用。">
+<title id="page-title">平野孤鸿修改器 v0.5.2 · Windows PC</title>
+<meta name="description" id="page-desc" content="平野孤鸿 Windows 桌面修改器 v0.5.2：注入器随行打包，离线 / 优化 / 存档解析等功能可用。">
 <style>
 :root{--bg:#F5F6F2;--card:#FFFFFF;--accent:#0FA87F;--text:#1B2320;--dim:#6B7A74;--line:#E6EAE5;--mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace}
 *{box-sizing:border-box}
@@ -38,21 +38,21 @@ footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(
 <header>
   <h1>平野孤鸿修改器</h1>
   <p class="sub">
-    <span class="badge">v0.5.2</span><span class="badge">Windows PC</span><span class="badge">单机工具</span>
+    <span class="badge" id="badge-ver">v0.5.2</span><span class="badge">Windows PC</span><span class="badge">单机工具</span>
   </p>
   <p class="sub" style="margin-top:10px">主程序 exe 与注入器随行打包；注入器不可用时，离线 / 优化 / 存档等页面照常可用。</p>
 </header>
 
 <section class="card">
   <div class="row">
-    <a class="btn" href="https://lizyi.asia:8443/updater/inbox/20_com.woldvein.trainer_3_0.5.2.zip">市场包下载（反代）</a>
-    <a class="btn alt" href="http://59.110.105.227:8081/updater/inbox/20_com.woldvein.trainer_3_0.5.2.zip">源1 直连下载</a>
-    <a class="btn alt" href="https://github.com/180lisilence/woldvein_trainer/releases/download/v0.5.2/woldvein_trainer0.5.2.zip">GitHub Release 资产</a>
+    <a class="btn" id="dl-mirror" href="#">市场包下载（反代）</a>
+    <a class="btn alt" id="dl-src1" href="#">源1 直连下载</a>
+    <a class="btn alt" id="dl-gh" href="#">GitHub Release 资产</a>
   </div>
   <dl class="kv" style="margin-top:12px">
-    <dt>包名</dt><dd><code>com.woldvein.trainer</code></dd>
-    <dt>版本</dt><dd>0.5.2（versionCode 3）</dd>
-    <dt>体积</dt><dd>16,672,926 B（约 15.90 MB）</dd>
+    <dt>包名</dt><dd><code id="pkg-name">com.woldvein.trainer</code></dd>
+    <dt>版本</dt><dd id="ver-line">0.5.2（versionCode 3）</dd>
+    <dt>体积</dt><dd id="size-line">16,672,926 B（约 15.90 MB）</dd>
     <dt>平台</dt><dd>Windows 桌面端，解压后运行 <code>woldvein_trainer.exe</code></dd>
   </dl>
 </section>
@@ -60,9 +60,9 @@ footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(
 <h2>校验信息</h2>
 <div class="card">
   <div class="meta">MD5</div>
-  <div class="mono">dac39a37a318f6711257313e24d8b73e</div>
+  <div class="mono" id="md5">dac39a37a318f6711257313e24d8b73e</div>
   <div class="meta" style="margin-top:10px">SHA-256</div>
-  <div class="mono">4dcd9681300ab617fea3bafe45744f541e4cee48292a8a0eefc61517fac8251a</div>
+  <div class="mono" id="sha256">4dcd9681300ab617fea3bafe45744f541e4cee48292a8a0eefc61517fac8251a</div>
 </div>
 
 <h2>功能特性</h2>
@@ -99,15 +99,66 @@ config.json  README.md  CHANGELOG.md</pre>
 <h2>相关链接</h2>
 <div class="card">
   <ul>
-    <li><a class="link" href="https://github.com/180lisilence/woldvein_trainer">源码仓库</a></li>
-    <li><a class="link" href="https://github.com/180lisilence/woldvein_trainer/releases/tag/v0.5.2">v0.5.2 Release 归档</a></li>
+    <li><a class="link" id="repo-link" href="https://github.com/180lisilence/woldvein_trainer">源码仓库</a></li>
+    <li><a class="link" id="release-tag" href="#">v0.5.2 Release 归档</a></li>
     <li><a class="link" href="https://lizyi.asia:8443/updater/">应用市场门户</a></li>
   </ul>
 </div>
 
 <footer>
-  开发者 180lisilence · 页面更新于 2026-12-06 · 本页由 GitHub Pages 静态托管
+  开发者 180lisilence · 页面更新于 <span id="foot-date">2026-12-06</span> · 本页由 GitHub Pages 静态托管
 </footer>
+
+<script>
+// 单一发布元数据来源：release.json。发版时只更新该文件，本页版本号 / 体积 / 哈希 / 下载链接 / 归档链接均由其派生。
+(function () {
+  var MIRROR_BASE = 'https://lizyi.asia:8443/updater/inbox/';
+  var SRC1_BASE = 'http://59.110.105.227:8081/updater/inbox/';
+
+  function fmtSize(bytes) {
+    var mb = (bytes / 1048576).toFixed(2);
+    return bytes.toLocaleString('en-US') + ' B（约 ' + mb + ' MB）';
+  }
+  function setText(id, text) {
+    var el = document.getElementById(id);
+    if (el) { el.textContent = text; }
+  }
+
+  fetch('release.json')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var pkg = d.no + '_' + d.packageName + '_' + d.versionCode + '_' + d.versionName + '.zip';
+      var tag = 'v' + d.versionName;
+
+      setText('badge-ver', tag);
+      setText('pkg-name', d.packageName);
+      setText('ver-line', d.versionName + '（versionCode ' + d.versionCode + '）');
+      setText('size-line', fmtSize(d.size));
+      setText('md5', d.md5);
+      setText('sha256', d.sha256);
+      setText('foot-date', d.updatedAt);
+      setText('release-tag', tag + ' Release 归档');
+
+      var mirror = document.getElementById('dl-mirror');
+      var src1 = document.getElementById('dl-src1');
+      var gh = document.getElementById('dl-gh');
+      var tagEl = document.getElementById('release-tag');
+      var repo = document.getElementById('repo-link');
+      if (mirror) { mirror.href = MIRROR_BASE + pkg; }
+      if (src1) { src1.href = SRC1_BASE + pkg; }
+      if (gh) { gh.href = 'https://github.com/' + d.repo + '/releases/download/' + tag + '/' + d.asset; }
+      if (tagEl) { tagEl.href = 'https://github.com/' + d.repo + '/releases/tag/' + tag; }
+      if (repo) { repo.href = 'https://github.com/' + d.repo; }
+
+      document.title = '平野孤鸿修改器 ' + tag + ' · Windows PC';
+      var desc = document.getElementById('page-desc');
+      if (desc) { desc.setAttribute('content', '平野孤鸿 Windows 桌面修改器 ' + tag + '：注入器随行打包，离线 / 优化 / 存档解析等功能可用。'); }
+    })
+    .catch(function () {
+      // 元数据加载失败：保留 HTML 内静态兜底值，不抛错。
+    });
+})();
+</script>
 
 </body>
 </html>

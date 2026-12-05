@@ -1,0 +1,13 @@
+{
+  "repo": "180lisilence/woldvein_trainer",
+  "packageName": "com.woldvein.trainer",
+  "no": 20,
+  "versionName": "0.5.2",
+  "versionCode": 3,
+  "asset": "woldvein_trainer0.5.2.zip",
+  "size": 16672926,
+  "md5": "dac39a37a318f6711257313e24d8b73e",
+  "sha256": "4dcd9681300ab617fea3bafe45744f541e4cee48292a8a0eefc61517fac8251a",
+  "updatedAt": "2026-12-06",
+  "notes": "v0.5.2：修复离线补丁自检误报缺 steam_api64.dll；自检失败理由写入日志；接入新城建星芒图标。"
+}
