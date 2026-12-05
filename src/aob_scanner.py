@@ -170,36 +170,22 @@ class AOBScaner:
             return buffer.raw
         return None
 
-    def scan(self, pattern_str, max_results=100):
-        """扫描特征码。
-
-        参数：
-            pattern_str: 特征码字符串，如 "48 8B ?? ?? 48 89"
-            max_results: 最大结果数（防止扫描到过多结果）
-
-        返回：
-            [address, ...] 匹配的地址列表
-        """
+    def _scan_regions(self, regions, pattern_str, max_results):
+        """在给定 [(base, size, protect), ...] 区域内扫描特征码。"""
         pattern_bytes, mask = parse_pattern(pattern_str)
         pattern_len = len(pattern_bytes)
         if pattern_len == 0:
             return []
 
-        log(f"[AOB扫描] 开始扫描: {pattern_str} (长度={pattern_len})")
         results = []
-        regions = self._enum_memory_regions()
-        log(f"[AOB扫描] 扫描 {len(regions)} 个内存区域")
-
         for base, size, protect in regions:
             if len(results) >= max_results:
                 break
 
-            # 读取整个内存区域
             data = self._read_memory(base, size)
             if data is None:
                 continue
 
-            # 在数据中搜索模式
             for i in range(len(data) - pattern_len + 1):
                 match = True
                 for j in range(pattern_len):
@@ -212,7 +198,22 @@ class AOBScaner:
                     log(f"[AOB扫描] 找到匹配: 0x{found_addr:X}")
                     if len(results) >= max_results:
                         break
+        return results
 
+    def scan(self, pattern_str, max_results=100):
+        """扫描特征码。
+
+        参数：
+            pattern_str: 特征码字符串，如 "48 8B ?? ?? 48 89"
+            max_results: 最大结果数（防止扫描到过多结果）
+
+        返回：
+            [address, ...] 匹配的地址列表
+        """
+        log(f"[AOB扫描] 开始扫描: {pattern_str}")
+        regions = self._enum_memory_regions()
+        log(f"[AOB扫描] 扫描 {len(regions)} 个内存区域")
+        results = self._scan_regions(regions, pattern_str, max_results)
         log(f"[AOB扫描] 完成，共找到 {len(results)} 个匹配")
         return results
 
@@ -225,14 +226,21 @@ class AOBScaner:
             max_results: 最大结果数
 
         返回：
-            [address, ...]
+            [address, ...]；取不到模块基址时降级为全内存扫描。
         """
-        from .injector import get_process_modules
-        modules = get_process_modules(self.pid)
-        # TODO: 需要获取模块的基址和大小，当前 get_process_modules 只返回名称
-        # 完整实现需要 EnumProcessModulesEx 获取模块基址
-        log_warning(f"[AOB扫描] scan_module 需要模块基址信息，当前使用全内存扫描")
-        return self.scan(pattern_str, max_results)
+        from .injector import get_process_modules_ex
+        modules = get_process_modules_ex(self.pid)
+        target = next(
+            (m for m in modules if m["name"].lower() == module_name.lower()),
+            None,
+        )
+        if not target or not target.get("base") or not target.get("size"):
+            log_warning(f"[AOB扫描] 未取得 {module_name} 基址信息，降级为全内存扫描")
+            return self.scan(pattern_str, max_results)
+
+        regions = [(target["base"], target["size"], 0)]
+        log(f"[AOB扫描] 限定模块 {target['name']} 基址=0x{target['base']:X} 大小={target['size']}")
+        return self._scan_regions(regions, pattern_str, max_results)
 
 
 def quick_scan(pid, pattern_str, max_results=100):

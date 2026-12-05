@@ -163,6 +163,16 @@ def get_process_modules(pid):
         return []
 
 
+def get_process_modules_ex(pid):
+    client, fallback = _safe([])
+    if client is None:
+        return fallback
+    try:
+        return client.get_process_modules_ex(pid)
+    except Exception:
+        return []
+
+
 def launch_game(steam_app_id="2656540"):
     client, fallback = _safe(None)
     if client is None:
@@ -175,7 +185,7 @@ def launch_game(steam_app_id="2656540"):
 
 __all__ = [
     "find_game_process", "inject_dll", "is_dll_injected", "get_dll_path",
-    "get_process_modules", "launch_game", "get_client", "try_get_client",
+    "get_process_modules", "get_process_modules_ex", "launch_game", "get_client", "try_get_client",
     "locate_injector", "last_error",
     "GAME_PROCESS_NAME", "PROCESS_WHITELIST",
 ]

@@ -168,6 +168,9 @@ class InjectorClient:
     def get_process_modules(self, pid):
         return self._api.get_process_modules(pid)
 
+    def get_process_modules_ex(self, pid):
+        return self._api.get_process_modules_ex(pid)
+
     def launch_game(self, steam_app_id="2656540"):
         return self._api.launch_game(steam_app_id)
 
