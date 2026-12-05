@@ -15,7 +15,7 @@ import sys
 
 # ---------------------------------------------------------------- 版本（唯一版本源）
 APP_NAME = "woldvein Trainer"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 
 # GitHub 发布仓库（自动更新默认源；配置 update_url 可改为自定义服务器）
 TRAINER_REPO = "180lisilence/woldvein_trainer"

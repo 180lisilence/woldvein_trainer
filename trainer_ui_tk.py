@@ -40,6 +40,8 @@ from src.game_status import get_status_provider
 from src import advanced_tools
 from src import world_tools
 from src import cheat_tools
+from src import npc_controller
+from src import save_codec, save_fields
 from src.hotkey_defs import HOTKEY_DEFS, get_default_hotkeys, get_hotkey_names
 from src.constants import APP_VERSION, DEFAULT_GAME_PATH, SIM_COMMON_REL, RESOURCE_ADD_AMOUNT, FAME_ADD_AMOUNT
 
@@ -1193,6 +1195,163 @@ class TrainerApp:
         self._btn(bf, "🔍 探查谋士", "normal", lambda: self._run_async(advanced_tools.probe_advisors) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "👥 人口满员", "primary", lambda: self._run_async(world_tools.full_population_all) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
+        # v0.5.1 单个 NPC 受控操作（先探查列表拿 ID，再按 ID 操作）
+        bf2 = tk.Frame(g, bg=COLORS["bg_card"])
+        bf2.pack(fill=tk.X, padx=16, pady=(0, 12))
+        self._btn(bf2, "📋 NPC详情", "normal", self._npc_inspect).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "📍 传送NPC", "normal", self._npc_teleport).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🚶 走向NPC", "normal", self._npc_move).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🔄 朝向NPC", "normal", self._npc_rotate).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "👁 隐藏NPC", "normal", lambda: self._npc_set_visible(False)).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "👁 显示NPC", "normal", lambda: self._npc_set_visible(True)).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "💼 改职业", "normal", self._npc_set_career).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🪑 释放岗位", "normal", self._npc_release_building).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "📢 NPC喊话", "normal", self._npc_say).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🎥 相机定位", "normal", self._npc_focus_camera).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🗑 销毁NPC", "danger", self._npc_destroy).pack(side=tk.LEFT, padx=5)
+
+    # ----- v0.5.1 NPC 受控操作交互 -----
+
+    def _choose_npc_id(self):
+        """下拉选择当前城市 NPC；下拉项来自实时探查列表，也可手填 ID 兜底。"""
+        if not self._check_dll():
+            return None
+        dlg = tk.Toplevel(self.root)
+        dlg.title("选择 NPC")
+        dlg.transient(self.root)
+        dlg.resizable(False, False)
+        result = {"sid": None}
+        items = []
+
+        tk.Label(dlg, text="从当前城市 NPC 列表中选择（也可直接输入 ID）：",
+                 bg=COLORS["bg_card"], fg=COLORS["fg"]).pack(padx=16, pady=(12, 6))
+        var = tk.StringVar(dlg)
+        combo = ttk.Combobox(dlg, textvariable=var, state="normal", width=38)
+        combo.pack(padx=16, pady=6)
+        status = tk.Label(dlg, text="正在读取 NPC 列表…", bg=COLORS["bg_card"],
+                          fg=COLORS["fg_muted"])
+        status.pack(padx=16, pady=4)
+
+        def _finish_pick():
+            raw = var.get().strip()
+            if not raw:
+                messagebox.showwarning("未选择", "请选择或输入 NPC ID", parent=dlg)
+                return
+            for it in items:
+                if it["label"] == raw:
+                    result["sid"] = it["id"]
+                    dlg.destroy()
+                    return
+            result["sid"] = raw
+            dlg.destroy()
+
+        btns = tk.Frame(dlg, bg=COLORS["bg_card"])
+        btns.pack(padx=16, pady=10)
+        tk.Button(btns, text="确定", command=_finish_pick).pack(side=tk.LEFT, padx=6)
+        tk.Button(btns, text="取消", command=dlg.destroy).pack(side=tk.LEFT, padx=6)
+
+        def _load():
+            ok, res = npc_controller.list_npcs()
+
+            def _populate():
+                if not dlg.winfo_exists():
+                    return
+                if ok and isinstance(res, str):
+                    items.extend(npc_controller.parse_npc_list(res))
+                if items:
+                    combo["values"] = [it["label"] for it in items]
+                    combo.set(items[0]["label"])
+                    status.config(text=f"共 {len(items)} 个 NPC，可下拉选择")
+                else:
+                    status.config(text="未解析到 NPC，可直接在上方输入 ID")
+
+            self.root.after(0, _populate)
+
+        threading.Thread(target=_load, daemon=True).start()
+        dlg.grab_set()
+        self.root.wait_window(dlg)
+        return result["sid"]
+
+    def _ask_npc_vec3(self, title, prompt):
+        raw = simpledialog.askstring(title, prompt, parent=self.root)
+        if raw is None:
+            return None
+        parts = [p.strip() for p in raw.replace(",", " ").split() if p.strip()]
+        if len(parts) != 3:
+            messagebox.showwarning("输入无效", "请输入三个数字，用逗号或空格分隔：x, y, z")
+            return None
+        return parts
+
+    def _npc_inspect(self):
+        sid = self._choose_npc_id()
+        if sid:
+            self._run_async(npc_controller.inspect_npc, sid)
+
+    def _npc_teleport(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        vec = self._ask_npc_vec3("传送NPC", "请输入目标坐标 x, y, z：")
+        if vec:
+            self._run_async(npc_controller.teleport_npc, sid, vec[0], vec[1], vec[2])
+
+    def _npc_move(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        vec = self._ask_npc_vec3("走向NPC", "请输入目标坐标 x, y, z：")
+        if vec:
+            self._run_async(npc_controller.move_npc, sid, vec[0], vec[1], vec[2])
+
+    def _npc_rotate(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        vec = self._ask_npc_vec3("朝向NPC", "请输入角度 俯仰, 偏航, 翻滚：")
+        if vec:
+            self._run_async(npc_controller.rotate_npc, sid, vec[0], vec[1], vec[2])
+
+    def _npc_set_visible(self, visible):
+        sid = self._choose_npc_id()
+        if sid:
+            self._run_async(npc_controller.set_npc_visible, sid, visible)
+
+    def _npc_set_career(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        career = simpledialog.askstring("改职业", "请输入职业名称：", parent=self.root)
+        if career is not None and career.strip():
+            self._run_async(npc_controller.set_npc_career, sid, career.strip())
+
+    def _npc_release_building(self):
+        sid = self._choose_npc_id()
+        if sid:
+            self._run_async(npc_controller.release_npc_building, sid)
+
+    def _npc_say(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        text = simpledialog.askstring("NPC喊话", "请输入 NPC 要说的文字（头顶气泡，一次性）：", parent=self.root)
+        if text is not None and text.strip():
+            self._run_async(npc_controller.say_npc_chat, sid, text.strip())
+
+    def _npc_focus_camera(self):
+        sid = self._choose_npc_id()
+        if sid:
+            self._run_async(npc_controller.focus_camera_on_npc, sid)
+
+    def _npc_destroy(self):
+        sid = self._choose_npc_id()
+        if not sid:
+            return
+        self._confirm_dangerous(
+            "销毁NPC",
+            f"确定要销毁 ID={sid} 的 NPC 吗？\n\n销毁后不可通过刷新恢复，建议先存档。",
+            lambda: self._run_async(npc_controller.destroy_npc, sid),
+        )
+
     def _build_building_tools(self):
         g = self._group("🏠 建造控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
@@ -1864,6 +2023,38 @@ class TrainerApp:
             return candidates[0][0]
         return storage
 
+    def _save_summary_text(self, fpath):
+        """离线只读解析 .boh，返回一行状态摘要；失败返回 None。"""
+        try:
+            info = save_codec.read_boh(fpath)
+            if not info.get("body"):
+                return None
+            ser = save_codec.parse_body(info["body"]).get("Serialization", {})
+            s = save_fields.summarize(ser)
+        except Exception as e:
+            log_info(f"存档解析失败 {os.path.basename(fpath)}: {e}")
+            return None
+
+        meta = info.get("meta") or {}
+        t, env, res = s["time"], s["env"], s["resources"]
+        parts = []
+        if t.get("m_nYear") is not None:
+            parts.append("第%s年%s月 季节%s 第%s天" % (
+                t.get("m_nYear"), t.get("m_nMonth"), t.get("m_nSeason"), t.get("m_nDay")))
+        if env.get("m_nCurWeather") is not None:
+            parts.append("天气%s 风%s 灾害%s" % (
+                env.get("m_nCurWeather"), env.get("m_nCurWindLevel"), env.get("m_nCurDisaster")))
+        money = res.get(1, {}).get("value")
+        pop = res.get(7, {}).get("value")
+        popmax = res.get(8, {}).get("value")
+        if money is not None:
+            parts.append("金钱%s" % (int(money) if float(money).is_integer() else round(money, 1)))
+        if pop is not None:
+            parts.append("人口%s/%s" % (int(pop), int(popmax) if popmax is not None else "?"))
+        name = meta.get("szName")
+        prefix = f"{name} · " if name else ""
+        return prefix + " ｜ ".join(parts) if parts else "（无可读状态）"
+
     def _refresh_saves(self):
         for w in self.save_list_frame.winfo_children():
             w.destroy()
@@ -1873,7 +2064,8 @@ class TrainerApp:
                     font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["error"],
                     justify=tk.LEFT, anchor="w").pack(fill=tk.X, anchor=tk.W, pady=10)
             return
-        files = [f for f in os.listdir(save_dir) if f.endswith(".boh") or f.endswith(".dat") or f.endswith(".save")]
+        files = [f for f in os.listdir(save_dir)
+                 if f.lower().endswith((".boh", ".dat", ".save"))]
         if not files:
             tk.Label(self.save_list_frame, text="未找到存档文件",
                     font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w").pack(fill=tk.X, anchor=tk.W, pady=10)
@@ -1882,13 +2074,21 @@ class TrainerApp:
             fpath = os.path.join(save_dir, f)
             mtime = datetime.fromtimestamp(os.path.getmtime(fpath)).strftime("%Y-%m-%d %H:%M")
             size = os.path.getsize(fpath)
-            row = tk.Frame(self.save_list_frame, bg=COLORS["bg_card"])
-            row.pack(fill=tk.X, pady=2)
+            box = tk.Frame(self.save_list_frame, bg=COLORS["bg_card"])
+            box.pack(fill=tk.X, pady=3)
+            row = tk.Frame(box, bg=COLORS["bg_card"])
+            row.pack(fill=tk.X)
             tk.Label(row, text=f"📄 {f}", font=(FONT, 11, "bold"),
                     bg=COLORS["bg_card"], fg=COLORS["fg"], anchor="w").pack(side=tk.LEFT)
             tk.Label(row, text=f"  {mtime}  {size//1024}KB", font=(FONT, 10),
                     bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
             self._btn(row, "备份", "normal", lambda p=fpath: self._backup_file(p)).pack(side=tk.RIGHT, padx=3)
+            if f.lower().endswith(".boh"):
+                summary = self._save_summary_text(fpath)
+                note = summary or "（存档无法解析）"
+                tk.Label(box, text=note, font=(FONT, 9), bg=COLORS["bg_card"],
+                        fg=COLORS["fg_muted"], anchor="w", wraplength=520,
+                        justify=tk.LEFT).pack(anchor=tk.W, padx=24)
         log_info(f"找到 {len(files)} 个存档文件")
 
     def _backup_save(self):

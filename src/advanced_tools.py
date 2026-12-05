@@ -224,7 +224,7 @@ local ok, err = pcall(function()
     if not mgr then
         return "[失败] 未找到可用 NPC 管理器（CityNpcMgr / LNPCManager / SightSeeingNPCMgr 均不可用）"
     end
-    if not tbl then tbl = mgr.tabNpcs end
+    if not tbl then tbl = mgr.m_tbAllNpcs or mgr.tabNpcs end
     local lines = {}
     local count = 0
     if tbl then

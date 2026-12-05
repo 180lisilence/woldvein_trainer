@@ -1,7 +1,10 @@
-﻿# 平野孤鸿 全能修改器 woldvein Trainer v0.5.0
+﻿# 平野孤鸿 全能修改器 woldvein Trainer v0.5.1
 
 > 📌 **版本沿革**：本版本承接自 **[woldvein Trainer v0.2](https://github.com/180lisilence/woldvein0.2)**（已归档，仅供查阅历史）
 
+> 🆕 **v0.5.1**：离线解析 `.boh` 存档——存档页只读展示进度/天气/资源，新增编解码与字段映射模块；
+> 写回链路已带备份与 JSON 校验，真机进档验证待补。
+>
 > 🆕 **v0.5.0**：新增侧边栏「🔓 离线」—— 内置 Steam 模拟器 + Lua 登录短路补丁，
 > 一键安装即可免 Steam、免服务器验证启动游戏，随时可卸载还原，游戏 exe 不做任何修改。
 > 同时修复 v0.4.9 遗留的导航索引错位（点「优化」弹出存档面板）。
@@ -675,6 +678,9 @@ woldvein_trainer/
 │   ├── game_monitor.py      # 游戏监控（进程/日志/崩溃检测）
 │   ├── advanced_tools.py    # 高级工具（升级/完成/时间/季节/诊断）
 │   ├── world_tools.py       # 世界系统（市场/产业链/流民/知名度/建筑精细）
+│   ├── npc_controller.py    # 单个 NPC 受控操作（详情/传送/走向/朝向/显隐/职业/岗位/喊话/销毁/相机定位）
+│   ├── save_codec.py        # 存档 .boh 正文离线编解码（rol3/ror3 + 16 字节块反转，只读解析）
+│   ├── save_fields.py       # 存档字段映射（时间/环境/资源 SourceID 与 CID 角色，只读摘要）
 │   │
 │   ├── injector/            # DLL 注入模块
 │   │   ├── __init__.py      # DLL 注入核心（find/inject/is_injected/launch_game）
