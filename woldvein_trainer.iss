@@ -4,7 +4,7 @@
 ; 版本唯一源：src/constants.py::APP_VERSION。
 ; 编译安装包时由打包流程通过 /DMyAppVersion=<版本> 传入；下方字面量仅为命令行未传时的兜底。
 #ifndef MyAppVersion
-#define MyAppVersion "0.5.3"
+#define MyAppVersion "0.5.4"
 #endif
 #define MyAppName "Woldvein Trainer"
 #define MyAppPublisher "Woldvein"

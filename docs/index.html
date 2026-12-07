@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title id="page-title">平野孤鸿修改器 v0.5.3 · Windows PC</title>
-<meta name="description" id="page-desc" content="平野孤鸿 Windows 桌面修改器 v0.5.3：注入器随行打包，离线 / 优化 / 存档解析等功能可用。">
+<title id="page-title">平野孤鸿修改器 v0.5.4 · Windows PC</title>
+<meta name="description" id="page-desc" content="平野孤鸿 Windows 桌面修改器 v0.5.4：注入器随行打包，离线 / 优化 / 存档解析 / 免税开关等功能可用。">
 <style>
 :root{--bg:#F5F6F2;--card:#FFFFFF;--accent:#0FA87F;--text:#1B2320;--dim:#6B7A74;--line:#E6EAE5;--mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace}
 *{box-sizing:border-box}
@@ -38,7 +38,7 @@ footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(
 <header>
   <h1>平野孤鸿修改器</h1>
   <p class="sub">
-    <span class="badge" id="badge-ver">v0.5.3</span><span class="badge">Windows PC</span><span class="badge">单机工具</span>
+    <span class="badge" id="badge-ver">v0.5.4</span><span class="badge">Windows PC</span><span class="badge">单机工具</span>
   </p>
   <p class="sub" style="margin-top:10px">主程序 exe 与注入器随行打包；注入器不可用时，离线 / 优化 / 存档等页面照常可用。</p>
 </header>
@@ -51,7 +51,7 @@ footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(
   </div>
   <dl class="kv" style="margin-top:12px">
     <dt>包名</dt><dd><code id="pkg-name">com.woldvein.trainer</code></dd>
-    <dt>版本</dt><dd id="ver-line">0.5.3（versionCode 4）</dd>
+    <dt>版本</dt><dd id="ver-line">0.5.4（versionCode 5）</dd>
     <dt>体积</dt><dd id="size-line">16,677,894 B（约 15.91 MB）</dd>
     <dt>平台</dt><dd>Windows 桌面端，解压后运行 <code>woldvein_trainer.exe</code></dd>
   </dl>
@@ -69,6 +69,7 @@ footer{margin-top:36px;color:var(--dim);font-size:12px;border-top:1px solid var(
 <div class="card">
   <ul>
     <li>注入器随行打包，定位失败时进入降级兜底，修改器离线 / 优化 / 存档等页面不受影响。</li>
+    <li>v0.5.4 新增免税挂钩开关（与自动纳税互斥，清零税率税额、不扣款不弹清单，可恢复原版计税）；预留本地模型决策后端骨架（建议模式，暂未接入界面）。</li>
     <li>v0.5.3 存档列表小字改为显示创建日期；新增「解析存档」模块离线只读展示时间 / 环境 / 资源；修复存档名中文乱码。</li>
     <li>v0.5.2 修复离线补丁自检误报缺模拟器 dll；自检失败理由写入日志；接入新城建星芒图标。</li>
     <li>v0.5.1 新增离线 `.boh` 存档解析：存档页只读展示进度、天气 / 灾害与金钱 / 人口。</li>
@@ -101,13 +102,13 @@ config.json  README.md  CHANGELOG.md</pre>
 <div class="card">
   <ul>
     <li><a class="link" id="repo-link" href="https://github.com/180lisilence/woldvein_trainer">源码仓库</a></li>
-    <li><a class="link" id="release-tag" href="#">v0.5.3 Release 归档</a></li>
+    <li><a class="link" id="release-tag" href="#">v0.5.4 Release 归档</a></li>
     <li><a class="link" href="https://lizyi.asia:8443/updater/">应用市场门户</a></li>
   </ul>
 </div>
 
 <footer>
-  开发者 180lisilence · 页面更新于 <span id="foot-date">2026-12-06</span> · 本页由 GitHub Pages 静态托管
+  开发者 180lisilence · 页面更新于 <span id="foot-date">2026-12-07</span> · 本页由 GitHub Pages 静态托管
 </footer>
 
 <script>

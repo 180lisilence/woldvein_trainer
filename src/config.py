@@ -138,6 +138,19 @@ DEFAULT_CONFIG = {
     "theme": "dark",
     # 自定义更新服务器地址（空串 = 走 GitHub Release 默认源）
     "update_url": "",
+    # AI 代理接入（建议模式；auto 自动执行待真机阶段接入）
+    "ai": {
+        "enabled": False,
+        "provider": "ollama",
+        "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+        "model": "qwen3-4b-local:latest",
+        "api_key": "",
+        "temperature": 0.3,
+        "timeout": 30.0,
+        "max_retries": 2,
+        "mode": "suggest",
+        "max_history": 6,
+    },
 }
 
 

@@ -86,6 +86,13 @@ a = Analysis(
         'src.lua_result',
         'src.health_check',
         'src.injector_client',
+        # v0.5.4 本地模型决策后端骨架（建议模式预留）
+        'src.ai',
+        'src.ai.observation',
+        'src.ai.action_schema',
+        'src.ai.llm_client',
+        'src.ai.agent_loop',
+        'src.ai.bridge',
         'tkinter.simpledialog',
     ],
     hookspath=[],

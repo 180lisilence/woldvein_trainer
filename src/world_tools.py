@@ -831,6 +831,8 @@ local ok, err = pcall(function()
         tostring(_G.g_trainer_tax_auto_pay ~= nil and tm.SendTaxPage == _G.g_trainer_tax_auto_pay))
     table.insert(lines, "taxCount（累计缴税） = " .. tostring(tm.taxCount)
         .. " / curPaytax（上次缴税） = " .. tostring(tm.curPaytax))
+    table.insert(lines, "免税已挂钩 = " ..
+        tostring(_G.g_trainer_tax_exempt ~= nil and idx.DumpTaxInfo == _G.g_trainer_tax_exempt))
     local okI, info = pcall(function() return tm:DumpTaxInfo() end)
     if okI and type(info) == "table" then
         table.insert(lines, string.format("品阶 boomLevel=%s 税率=%s%% 现值预计缴税=%s 当前金钱=%s",
@@ -922,6 +924,98 @@ if not ok then return "[错误] " .. tostring(err) end
 return err
 """
 
+# 免税：与「自动纳税」互斥。挂钩点为类方法 DumpTaxInfo / PayForTax（同自动纳税的类级思路，
+# 读档 / 切场景重建实例后仍生效）。
+#   - DumpTaxInfo 包装：原版算出的税率、税额一律清零 → 纳税清单面板显示 0、data.tax<=0 不弹窗；
+#   - PayForTax 包装：到期自动缴 / 手动缴都不扣款，不计入累计缴税，curPaytax 记 0。
+LUA_TAX_EXEMPT_ENABLE = r"""
+local ok, err = pcall(function()
+    local tm = g_TaxManager
+    if not tm then return "[失败] g_TaxManager 不存在（请先进入游戏场景）" end
+    local mt = getmetatable(tm)
+    local idx = (type(mt) == "table" and type(mt.__index) == "table") and mt.__index or mt
+    if type(idx) ~= "table" then
+        return "[失败] 无法定位 LTaxManager 类方法表（getmetatable(g_TaxManager).__index）"
+    end
+
+    -- 互斥：先还原「自动纳税」替换的 SendTaxPage / OnDay，避免两套挂钩并存。
+    local C0 = _G.g_trainer_tax_cls or idx
+    if _G.g_trainer_tax_orig_SendTaxPage then
+        C0.SendTaxPage = _G.g_trainer_tax_orig_SendTaxPage
+        tm.SendTaxPage = _G.g_trainer_tax_orig_SendTaxPage
+    end
+    if _G.g_trainer_tax_orig_OnDay then
+        C0.OnDay = _G.g_trainer_tax_orig_OnDay
+        tm.OnDay = _G.g_trainer_tax_orig_OnDay
+    end
+    _G.g_trainer_tax_auto_pay = nil
+    _G.g_trainer_tax_ours_OnDay = nil
+
+    if not _G.g_trainer_tax_cls then
+        _G.g_trainer_tax_cls = idx
+    end
+    local C = _G.g_trainer_tax_cls
+    if _G.g_trainer_tax_orig_DumpTaxInfo == nil then
+        _G.g_trainer_tax_orig_DumpTaxInfo = idx.DumpTaxInfo
+    end
+    if _G.g_trainer_tax_orig_PayForTax == nil then
+        _G.g_trainer_tax_orig_PayForTax = idx.PayForTax
+    end
+
+    local OrigDump = _G.g_trainer_tax_orig_DumpTaxInfo
+    local OrigPay = _G.g_trainer_tax_orig_PayForTax
+
+    local function exempt_dump(self)
+        local info = nil
+        if OrigDump then
+            local okD, d = pcall(function() return OrigDump(self) end)
+            if okD then info = d end
+        end
+        if type(info) ~= "table" then info = {} end
+        info.taxFactor = 0
+        info.tax = 0
+        return info
+    end
+
+    local function exempt_pay(self)
+        self.curPaytax = 0
+        return
+    end
+
+    _G.g_trainer_tax_exempt = exempt_dump
+    _G.g_trainer_tax_exempt_pay = exempt_pay
+
+    C.DumpTaxInfo = exempt_dump
+    C.PayForTax = exempt_pay
+    tm.DumpTaxInfo = exempt_dump
+    tm.PayForTax = exempt_pay
+
+    return "[成功] 免税已挂钩（税率/税额清零，不扣款、不弹纳税清单）"
+end)
+if not ok then return "[错误] " .. tostring(err) end
+return err
+"""
+
+LUA_TAX_EXEMPT_DISABLE = r"""
+local ok, err = pcall(function()
+    local C = _G.g_trainer_tax_cls
+    local tm = g_TaxManager
+    if C then
+        if _G.g_trainer_tax_orig_DumpTaxInfo then C.DumpTaxInfo = _G.g_trainer_tax_orig_DumpTaxInfo end
+        if _G.g_trainer_tax_orig_PayForTax then C.PayForTax = _G.g_trainer_tax_orig_PayForTax end
+    end
+    if tm then
+        if _G.g_trainer_tax_orig_DumpTaxInfo then tm.DumpTaxInfo = _G.g_trainer_tax_orig_DumpTaxInfo end
+        if _G.g_trainer_tax_orig_PayForTax then tm.PayForTax = _G.g_trainer_tax_orig_PayForTax end
+    end
+    _G.g_trainer_tax_exempt = nil
+    _G.g_trainer_tax_exempt_pay = nil
+    return "[成功] 已恢复原版税收（按税率正常计税/扣款）"
+end)
+if not ok then return "[错误] " .. tostring(err) end
+return err
+"""
+
 
 def probe_tax():
     """税收状态探查"""
@@ -929,8 +1023,9 @@ def probe_tax():
 
 
 def enable_auto_tax():
-    """开启自动纳税（钩类；读档重建实例仍生效）"""
+    """开启自动纳税（钩类；读档重建实例仍生效）。与免税互斥。"""
     log("正在开启自动纳税（类级挂钩）...")
+    disable_tax_exempt()
     success, result = execute_lua_safe(LUA_TAX_AUTO_ENABLE, timeout=8.0)
     if success and isinstance(result, str) and result.startswith("[成功]"):
         log_success(result)
@@ -958,4 +1053,27 @@ def pay_tax_now():
         log_success(result)
     else:
         log_error(f"缴税失败: {result}")
+    return success, result
+
+
+def enable_tax_exempt():
+    """开启免税（钩类；税率/税额清零、不扣款、不弹纳税清单）。与自动纳税互斥。"""
+    log("正在开启免税（类级挂钩）...")
+    disable_auto_tax()
+    success, result = execute_lua_safe(LUA_TAX_EXEMPT_ENABLE, timeout=8.0)
+    if success and isinstance(result, str) and result.startswith("[成功]"):
+        log_success(result)
+    else:
+        log_error(f"免税开启失败: {result}")
+    return success, result
+
+
+def disable_tax_exempt():
+    """恢复原版税收（按税率正常计税/扣款）"""
+    log("正在恢复原版税收 ...")
+    success, result = execute_lua_safe(LUA_TAX_EXEMPT_DISABLE, timeout=8.0)
+    if success and isinstance(result, str) and result.startswith("[成功]"):
+        log_success(result)
+    else:
+        log_error(f"免税恢复失败: {result}")
     return success, result

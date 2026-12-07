@@ -1451,6 +1451,9 @@ class TrainerApp:
         self._btn(bf2, "🚫 清除难民", "normal", lambda: self._run_async(world_tools.clear_refugee) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "⭐ 声望+10000", "normal", lambda: self._run_async(world_tools.add_reputation, 10000) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "🧮 自动税收", "normal", lambda: self._run_async(world_tools.enable_auto_tax) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🆓 免税", "primary", lambda: self._run_async(world_tools.enable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "↩ 恢复税收", "normal", lambda: self._run_async(world_tools.disable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🔍 税收探查", "normal", lambda: self._run_async(world_tools.probe_tax) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_all_cheats(self):
         g = self._group("🔥 一键全开")

@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.3",
-  "versionCode": 4,
-  "asset": "woldvein_trainer0.5.3.zip",
-  "size": 16677894,
-  "md5": "5d3df7eb318a29cc7404c0248a053828",
-  "sha256": "4452f0e9be80303864069f06698ed677a03a62ca1ce1fa1c1450fc4618fe0f0f",
-  "updatedAt": "2026-12-06",
-  "notes": "v0.5.3：存档列表条目小字改为显示创建日期；新增「解析存档」模块，离线只读解析并展示游戏内时间/环境/资源；修复存档名中文乱码（GBK/UTF-8 兜底还原）。"
+  "versionName": "0.5.4",
+  "versionCode": 5,
+  "asset": "woldvein_trainer0.5.4.zip",
+  "size": 16700775,
+  "md5": "b3a137f13e3c39f9b018e18e9093c351",
+  "sha256": "1ee342a023ec92310ab21c2960a680a26cb600121799dee4cf3cf21637ef4354",
+  "updatedAt": "2026-12-07",
+  "notes": "v0.5.4：新增免税挂钩开关（与自动纳税互斥，清零税率税额、不扣款不弹纳税清单，可恢复原版计税）；预留本地 Ollama 模型决策后端骨架（建议模式，局面观测→动作白名单校验→决策建议，暂未接入界面）；全量回归 297 项通过。"
 }

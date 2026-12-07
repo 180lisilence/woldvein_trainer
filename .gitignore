@@ -25,6 +25,9 @@ logs/
 temp_logs/
 *.log
 
+# 运行期状态
+last_command.json
+
 # 旧版本
 old_versions/
 
