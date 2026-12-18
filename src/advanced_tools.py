@@ -120,8 +120,14 @@ _LUA_NPC_MGR_HEAD = r"""    local city = nil
     end
     if not city and g_CityManager then city = g_CityManager.m_lActiveCity end
     local mgr = city and city.m_lCityNpcMgr or nil
+    if not mgr and city and city.GetNpcManager then
+        local okg, g = pcall(function() return city:GetNpcManager() end)
+        if okg then mgr = g end
+    end
+    if not mgr and g_LNPCManager then mgr = g_LNPCManager end
     if not mgr then
-        return "[失败] 城市NPC管理器不可用（GetActiveCity=" .. tostring(city) .. "，需进入有活跃城市的存档）"
+        return "[失败] 城市NPC管理器不可用（GetActiveCity=" .. tostring(city)
+            .. "，g_LNPCManager=" .. type(g_LNPCManager) .. "，需进入有活跃城市的存档）"
     end
 """
 
@@ -211,8 +217,13 @@ local ok, err = pcall(function()
     local mgr, tbl, src = nil, nil, nil
     if g_CityManager and g_CityManager.GetActiveCity then
         local okc, city = pcall(function() return g_CityManager:GetActiveCity() end)
-        if okc and city and city.m_lCityNpcMgr then
-            mgr, src = city.m_lCityNpcMgr, "CityNpcMgr"
+        if okc and city then
+            mgr = city.m_lCityNpcMgr
+            if not mgr and city.GetNpcManager then
+                local okg, g = pcall(function() return city:GetNpcManager() end)
+                if okg then mgr = g end
+            end
+            if mgr then src = "CityNpcMgr" end
         end
     end
     if not mgr and g_LNPCManager then
@@ -224,7 +235,7 @@ local ok, err = pcall(function()
     if not mgr then
         return "[失败] 未找到可用 NPC 管理器（CityNpcMgr / LNPCManager / SightSeeingNPCMgr 均不可用）"
     end
-    if not tbl then tbl = mgr.m_tbAllNpcs or mgr.tabNpcs end
+    if not tbl then tbl = mgr.m_tbAllNpcs or mgr.tabNpcs or mgr.npcs end
     local lines = {}
     local count = 0
     if tbl then
@@ -285,15 +296,19 @@ return ok and err or "执行失败: " .. tostring(err)
 LUA_NPC_REMOVE_ALL = (r"""
 local ok, err = pcall(function()
 """ + _LUA_NPC_MGR_HEAD + r"""    local count = 0
-    if mgr.tabNpcs then
+    local tbl = mgr.m_tbAllNpcs or mgr.tabNpcs or mgr.npcs
+    if tbl then
         -- 先收集到临时表，避免在pairs迭代中修改表
         local tmp = {}
-        for _, npc in pairs(mgr.tabNpcs) do table.insert(tmp, npc) end
+        for _, npc in pairs(tbl) do table.insert(tmp, npc) end
         for _, npc in ipairs(tmp) do
+            local okDel = false
             if mgr.DestroyNpc then
-                mgr:DestroyNpc(npc)
-                count = count + 1
+                okDel = pcall(function() mgr:DestroyNpc(npc) end)
+            elseif mgr.RemoveNpc then
+                okDel = pcall(function() mgr:RemoveNpc(npc) end)
             end
+            if okDel then count = count + 1 end
         end
     end
     return string.format("已销毁 %d 个NPC", count)
@@ -1524,7 +1539,8 @@ local ok, err = pcall(function()
 
     -- 搜索谋士管理器
     local candidates = {
-        -- [API-FIX] 真实：g_LFamousAdviserMgr / g_LAdviserManager（前两行旧名不存在）
+        -- [API-FIX] 真实：g_LOfficeManager（谋士/官职管理器），其余为兜底候选
+        "g_LOfficeManager",
         "g_LFamousAdviserMgr", "g_LAdviserManager", "g_LAdviserCardManager",
         "g_CityManager.m_lActiveCity.m_lAdvisorMgr",
         "g_CityManager.m_lActiveCity.m_lAdviserMgr",
@@ -1597,6 +1613,24 @@ local ok, err = pcall(function()
     for i, mg in ipairs(mgrs) do
         table.insert(lines, "-- " .. mnames[i] .. " (" .. type(mg) .. ")")
         if mg then pcall(function() __trainer_dump(mg, lines) end) end
+    end
+
+    -- 按真实方法枚举谋士实例数
+    if g_LOfficeManager then
+        pcall(function()
+            local lists = {
+                g_LOfficeManager.GetCampAdviserOfficeAdvisers and g_LOfficeManager:GetCampAdviserOfficeAdvisers(),
+                g_LOfficeManager.GetAllIDLEAdvisers and g_LOfficeManager:GetAllIDLEAdvisers(),
+                g_LOfficeManager.GetAllBUSYAdvisers and g_LOfficeManager:GetAllBUSYAdvisers(),
+            }
+            local n = 0
+            for _, lst in ipairs(lists) do
+                if type(lst) == "table" then
+                    for _ in pairs(lst) do n = n + 1 end
+                end
+            end
+            table.insert(lines, "谋士实例合计: " .. n)
+        end)
     end
 
     return table.concat(lines, "\n")
@@ -1677,21 +1711,20 @@ local ok, err = pcall(function()
         pcall(function() adv:SetSalary(0) end)
         -- 忠诚度/满意度满（薪资满意度拉满，对应"忠诚度"）
         pcall(function() adv:SetSalaryToSatisfy() end)
-        -- 能力满：训练各维度能力（知识库确认 AddTrainAbility）
-        for d = 1, 8 do
-            pcall(function() adv:AddTrainAbility(d, 999999) end)
+        -- 能力满：训练各维度（AddTrainAbility 的 dimension 是字段名，不是数字）
+        for _, dim in ipairs({"Capacity", "Revenue", "Compete", "Energy"}) do
+            pcall(function() adv:AddTrainAbility(dim, 999999) end)
         end
-        -- 兜底字段设置
-        for _, f in ipairs({"loyalty", "m_nLoyalty", "m_loyalty"}) do
-            pcall(function() adv[f] = 100 end)
+        -- 兜底直写顶层真实能力标量（AddTrainAbility 内部有训练上限，可能被截断）
+        for _, dim in ipairs({"Capacity", "Revenue", "Compete", "Energy"}) do
+            pcall(function() adv[dim] = 999999 end)
         end
-        for _, f in ipairs({"ability", "m_nAbility", "m_ability"}) do
-            pcall(function() adv[f] = 999 end)
-        end
+        -- 满意度满：真实字段 _nSatisficing（游戏无 loyalty 顶层字段）
+        pcall(function() adv._nSatisficing = 100 end)
         upgraded = upgraded + 1
     end
 
-    return string.format("[成功] 已升级 %d 名谋士（等级/能力满，薪资=0，忠诚度满）\n%s", upgraded, table.concat(lines, "\n"))
+    return string.format("[成功] 已升级 %d 名谋士（等级/能力满，薪资=0，满意度满）\n%s", upgraded, table.concat(lines, "\n"))
 end)
 if not ok then return "[错误] " .. tostring(err) end
 return err
@@ -2041,16 +2074,37 @@ return err
 
 LUA_RESTORE_SEASON = r"""
 local ok, err = pcall(function()
-    -- 移除季节 hook（恢复原始 GetCurSeason/GetSeason）
-    if _G._orig_GetCurSeason then
-        GetCurSeason = _G._orig_GetCurSeason
-        _G._orig_GetCurSeason = nil
+    local tm = g_Time
+    if not tm then return "[失败] TimeManager 不存在（请先进入游戏场景）" end
+    -- 1. 移除季节 hook：把原始方法挂回 tm 实例（与 SET 保存的全局名 g_trainer_orig_* 对齐）
+    if g_trainer_orig_GetCurSeason then
+        tm.GetCurSeason = g_trainer_orig_GetCurSeason
+        g_trainer_orig_GetCurSeason = nil
     end
-    if _G._orig_GetSeason then
-        GetSeason = _G._orig_GetSeason
-        _G._orig_GetSeason = nil
+    if g_trainer_orig_GetSeason then
+        tm.GetSeason = g_trainer_orig_GetSeason
+        g_trainer_orig_GetSeason = nil
     end
-    return "[成功] 季节已恢复原版（hook 已移除）"
+    -- 2. 清掉固定季节标记，允许原生按月份重算
+    tm.DEBUG_SEASON_FIXED = false
+    -- 3. 按当前月份重算 m_nSeason（原生 _updateSeason），清掉残留的固定季节值
+    local newSeason = nil
+    if tm._updateSeason then
+        pcall(function() tm:_updateSeason() end)
+    end
+    if tm.m_tb then newSeason = tm.m_tb.m_nSeason end
+    -- 4. 触发季节 UI / 音频刷新
+    pcall(function()
+        if g_LHBUIProvider and g_LHBUIEvents and newSeason then
+            g_LHBUIProvider:EmitTo("LSystemProvider", g_LHBUIEvents.S2UI_OnSeasonChange, newSeason)
+        end
+    end)
+    pcall(function()
+        if g_GameWorld and g_GameWorld.GameWorldAudio and g_GameWorld.GameWorldAudio.OnNewSeason and newSeason then
+            g_GameWorld.GameWorldAudio:OnNewSeason(newSeason)
+        end
+    end)
+    return "[成功] 季节 hook 已移除，已按当前月份重算为季节 " .. tostring(newSeason)
 end)
 if not ok then return "[错误] " .. tostring(err) end
 return err

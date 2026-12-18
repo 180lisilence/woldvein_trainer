@@ -520,8 +520,16 @@ return err
 
 LUA_BUILDING_FULL_POP = r"""
 local ok, err = pcall(function()
+    -- 优先：人口管理器一键满员（内部遍历所有可生产人口的建筑）
+    if g_LPopulationManager and g_LPopulationManager.GM_FullAllBuildingPopulation then
+        local okP = pcall(function() g_LPopulationManager:GM_FullAllBuildingPopulation() end)
+        if okP then
+            return "[成功] 已通过人口管理器执行满人口（GM_FullAllBuildingPopulation）"
+        end
+    end
+    -- 兜底：遍历 BuildingList 逐建筑调 GM_FullAllPopulation
     local bm = g_BuildingWorldModule and g_BuildingWorldModule.BuildingMgr
-    if not bm or not bm.GetBuildingList then return "[失败] BuildingMgr 不可用" end
+    if not bm or not bm.GetBuildingList then return "[失败] BuildingMgr / g_LPopulationManager 不可用" end
     local list = bm:GetBuildingList()
     local done = 0
     for _, sub in pairs(list or {}) do

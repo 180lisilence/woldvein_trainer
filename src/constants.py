@@ -15,19 +15,28 @@ import sys
 
 # ---------------------------------------------------------------- 版本（唯一版本源）
 APP_NAME = "woldvein Trainer"
-APP_VERSION = "0.5.4"
+APP_VERSION = "0.5.5.002"
 
 # GitHub 发布仓库（自动更新默认源；配置 update_url 可改为自定义服务器）
 TRAINER_REPO = "180lisilence/woldvein_trainer"
+# 项目官网 / 主页（关于页可点击跳转）
+OFFICIAL_URL = "https://github.com/180lisilence/woldvein_trainer"
+# 用户交流群（QQ 群号）
+USER_GROUP = "1076891820"
 
 # ---------------------------------------------------------------- 游戏环境
 STEAM_APP_ID = "2656540"
 STEAM_RUN_URL = "steam://run/" + STEAM_APP_ID
 
 # 游戏安装目录（默认值；运行时可被 config.json 的 game_path 覆盖）
-DEFAULT_GAME_PATH = r"D:\steam\steamapps\common\BalladsOfHongye_CN"
-# 游戏主程序（相对 game_path）
-GAME_EXE_REL = r"bin64\BalladsOfHongye.exe"
+# 游戏当前仅发布 Windows 版；非 Windows 为占位默认值，注入/进程检测在这些平台本就不可用。
+if os.name == "nt":
+    DEFAULT_GAME_PATH = r"D:\steam\steamapps\common\BalladsOfHongye_CN"
+    # 游戏主程序（相对 game_path）
+    GAME_EXE_REL = r"bin64\BalladsOfHongye.exe"
+else:
+    DEFAULT_GAME_PATH = ""
+    GAME_EXE_REL = "BalladsOfHongye"
 # 游戏进程名（由 GAME_EXE_REL 派生，避免进程名在各模块重复写死）
 GAME_EXE_NAME = os.path.basename(GAME_EXE_REL)
 # 进程名匹配白名单（含小写，供不区分大小写的枚举比对）

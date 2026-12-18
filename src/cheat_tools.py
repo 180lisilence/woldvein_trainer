@@ -18,7 +18,8 @@ woldvein Trainer v0.3 - 一键作弊工具模块
     - g_FestivalManager:FestivalPause() - 节日暂停
     - g_CityRankManager:AllCitiesGrow() - 所有城市成长
     - g_LFengshuiManager:_GM_ShowSelectBlockFs() - GM显示地块风水
-    - g_camp.boomLevel = 14 - 鸿业等级直接赋值
+    - g_camp.boom:setBoom(14) / g_camp.creativity:SetCreativity(x) - 鸿业/创造走子表
+    - g_camp:GetActiveDisasterNum() / :GetAllActiveDisaster() - 活跃灾害走管理器方法
 """
 
 import os
@@ -126,21 +127,36 @@ def get_talent_info():
 # ============================================================
 
 def unlock_all_achievements():
-    """解锁所有成就（GM命令）"""
+    """解锁所有成就（逐条走 UnlockAchievement 推送平台并递增计数，GM 兜底置本地状态）"""
     lua = """
     local result = {}
-    if g_LAchievementMgr then
-        local ok, err = pcall(function()
-            g_LAchievementMgr:GM_UnlockAllAchievement()
-        end)
-        if ok then
-            table.insert(result, "所有成就已解锁")
-        else
-            table.insert(result, "解锁失败: " .. tostring(err))
-        end
-    else
+    local mgr = g_LAchievementMgr
+    if not mgr then
         table.insert(result, "错误: g_LAchievementMgr 不存在")
+        return table.concat(result, "\\n")
     end
+    local before = mgr.unlockAchNumber or 0
+    local ids = {}
+    -- 优先取权威配置 config（元素[1]=成就ID），兜底 1..99
+    if mgr.config then
+        for _, item in ipairs(mgr.config) do
+            local id = type(item) == "table" and item[1] or item
+            if id then ids[#ids + 1] = tonumber(id) end
+        end
+    end
+    if #ids == 0 then
+        for i = 1, 99 do ids[#ids + 1] = i end
+    end
+    -- 逐条解锁：内部推送平台 + 置 unlockState + UnLockCallBack 递增计数
+    for _, id in ipairs(ids) do
+        if id then
+            pcall(function() mgr:UnlockAchievement(id) end)
+        end
+    end
+    -- 兜底：原生 GM 只置本地状态（不推平台/不计数），补一遍防漏
+    pcall(function() mgr:GM_UnlockAllAchievement() end)
+    local after = mgr.unlockAchNumber or 0
+    table.insert(result, string.format("成就解锁完成: 计数 %d -> %d", before, after))
     return table.concat(result, "\\n")
     """
     return execute_lua_safe(lua)
@@ -190,9 +206,22 @@ def clear_all_earthquakes():
 
 
 def close_all_disasters():
-    """关闭所有当前灾害（4种）"""
+    """关闭所有当前灾害（4种全局单例 + camp 活跃灾害列表）"""
     lua = """
     local result = {}
+    -- 先遍历 camp 上的活跃灾害逐个停用
+    if g_camp and g_camp.GetAllActiveDisaster then
+        local active = g_camp:GetAllActiveDisaster()
+        if active then
+            for _, disaster in ipairs(active) do
+                pcall(function()
+                    if disaster.Close then disaster:Close()
+                    elseif disaster.SetActive then disaster:SetActive(false) end
+                end)
+            end
+            table.insert(result, "活跃灾害已逐个停用")
+        end
+    end
     local disasters = {
         {"洪水", g_DelugeDisaster},
         {"沙尘暴", g_SandstormDisaster},
@@ -203,7 +232,8 @@ def close_all_disasters():
         local name, obj = d[1], d[2]
         if obj then
             local ok, err = pcall(function()
-                if obj.Close then obj:Close() end
+                if obj.Close then obj:Close()
+                elseif obj.SetActive then obj:SetActive(false) end
             end)
             if ok then
                 table.insert(result, name .. " 已关闭")
@@ -214,11 +244,6 @@ def close_all_disasters():
             table.insert(result, name .. " 对象不存在")
         end
     end
-    -- 同时清除活跃灾害计数
-    if g_camp then
-        g_camp.m_nActiveDisasters = 0
-        table.insert(result, "活跃灾害计数已清零")
-    end
     return table.concat(result, "\\n")
     """
     return execute_lua_safe(lua)
@@ -228,14 +253,12 @@ def disable_disaster_triggers():
     """禁用灾害触发（把触发概率设为0）"""
     lua = """
     local result = {}
-    if g_SandstormDisaster and g_SandstormDisaster.class then
-        g_SandstormDisaster.class.BaseTriggerProbability = 0
-        table.insert(result, "沙尘暴触发概率已设为0")
-    end
-    if g_camp then
-        g_camp.m_nActiveDisasters = 0
-        table.insert(result, "活跃灾害计数已清零")
-    end
+    pcall(function()
+        if g_SandstormDisaster and g_SandstormDisaster.class then
+            g_SandstormDisaster.class.BaseTriggerProbability = 0
+            table.insert(result, "沙尘暴触发概率已设为0")
+        end
+    end)
     table.insert(result, "注意: 部分灾害的触发概率在class表中，可能需要重新进入游戏生效")
     return table.concat(result, "\\n")
     """
@@ -247,7 +270,11 @@ def get_disaster_info():
     lua = """
     local result = {}
     if g_camp then
-        table.insert(result, "活跃灾害数: " .. tostring(g_camp.m_nActiveDisasters or "未知"))
+        local num = "未知"
+        if g_camp.GetActiveDisasterNum then
+            num = tostring(g_camp:GetActiveDisasterNum())
+        end
+        table.insert(result, "活跃灾害数: " .. num)
     end
     local disasters = {
         {"洪水", g_DelugeDisaster},
@@ -258,7 +285,12 @@ def get_disaster_info():
     for _, d in ipairs(disasters) do
         local name, obj = d[1], d[2]
         if obj then
-            local active = obj.m_bActive and "活跃" or "未活跃"
+            local active = "未活跃"
+            if obj.IsActive then
+                active = obj:IsActive() and "活跃" or "未活跃"
+            elseif obj.m_bActive then
+                active = "活跃"
+            end
             table.insert(result, name .. ": " .. active)
         end
     end
@@ -340,23 +372,55 @@ def get_time_info():
 # 天气系统
 # ============================================================
 
-def fix_weather(enable):
-    """固定/取消固定天气
+# 天气类型键 → 枚举名（数值兜底表，与 game_world_define.WeatherType 对齐）
+# 0 晴/无天气  1 小雪  2 小雨  3 大雪  4 大雨  5 干雪；游戏无独立“阴天”，阴=NONE(0)
+_WEATHER_ENUM_NAME = {
+    "sunny": "NONE", "cloudy": "NONE", "rain": "LIGHT_RAIN",
+    "snow": "LIGHT_SNOW",
+}
+
+_LUA_SET_WEATHER = """
+local mgr = g_WeatherLogicMgr
+if not mgr then return "错误: g_WeatherLogicMgr 不存在" end
+local W = (game_world_define and game_world_define.WeatherType) or
+    { NONE=0, LIGHT_SNOW=1, LIGHT_RAIN=2, HEAVY_SNOW=3, HEAVY_RAIN=4, SNOW_WITHOUT_FLAKE=5 }
+local ENUM_NAME = __ENUM_NAME__
+local key = "__KEY__"
+if key == "off" then
+    mgr.DEBUG_FIXED = false
+    mgr.m_bLockWeater = nil
+    return "已恢复随机天气"
+end
+local target = W[ENUM_NAME[key]] or W.NONE
+mgr.DEBUG_FIXED = true
+if mgr.LockWeater then
+    mgr:LockWeater(target)
+else
+    mgr.m_bLockWeater = target
+end
+if mgr._UpdateWeather then
+    mgr:_UpdateWeather(target)
+end
+return "已固定天气: " .. key .. " (类型 " .. tostring(target) .. ")"
+"""
+
+def set_weather(weather_key):
+    """固定/解锁指定天气。
 
     Args:
-        enable: True=固定天气, False=取消固定
+        weather_key: sunny 晴 / cloudy 阴(=NONE) / rain 小雨 / snow 小雪 / off 恢复随机
     """
-    lua = """
-    local result = {}
-    if g_WeatherLogicMgr then
-        g_WeatherLogicMgr.DEBUG_FIXED = %s
-        table.insert(result, "天气固定: %s")
-    else
-        table.insert(result, "错误: g_WeatherLogicMgr 不存在")
-    end
-    return table.concat(result, "\\n")
-    """ % ("true" if enable else "false", "已开启" if enable else "已关闭")
+    key = (weather_key or "off").lower()
+    if key not in _WEATHER_ENUM_NAME and key != "off":
+        key = "off"
+    enum_name = "{" + ", ".join('%s="%s"' % (k, v) for k, v in _WEATHER_ENUM_NAME.items()) + "}"
+    lua = _LUA_SET_WEATHER.replace("__KEY__", key).replace("__ENUM_NAME__", enum_name)
     return execute_lua_safe(lua)
+
+
+def fix_weather(enable):
+    """固定/取消固定天气（旧接口兼容：True=固定晴天，False=恢复随机）。"""
+    return set_weather("sunny" if enable else "off")
 
 
 def get_weather_info():
@@ -364,16 +428,23 @@ def get_weather_info():
     lua = """
     local result = {}
     if g_WeatherLogicMgr then
-        table.insert(result, "天气固定: " .. tostring(g_WeatherLogicMgr.DEBUG_FIXED or false))
-        table.insert(result, "可切换天气: " .. tostring(g_WeatherLogicMgr.bCanCutWeather or "未知"))
-        if g_WeatherLogicMgr.GetCurrentWeather then
-            local w = g_WeatherLogicMgr:GetCurrentWeather()
-            table.insert(result, "当前天气: " .. tostring(w))
+        local mgr = g_WeatherLogicMgr
+        local W = (game_world_define and game_world_define.WeatherType) or {}
+        local rev = {}
+        for name, val in pairs(W) do rev[val] = name end
+        table.insert(result, "天气固定: " .. tostring(mgr.DEBUG_FIXED or false))
+        table.insert(result, "锁定类型: " .. tostring(mgr.m_bLockWeater == nil and "无" or (rev[mgr.m_bLockWeater] or mgr.m_bLockWeater)))
+        table.insert(result, "可切换天气: " .. tostring(mgr.bCanCutWeather or "未知"))
+        local cur = mgr.m_nCurWeatherType
+        if cur ~= nil then
+            table.insert(result, "当前天气: " .. tostring(rev[cur] or cur))
         end
-        if g_WeatherLogicMgr.GetCurrentWind then
-            local wind = g_WeatherLogicMgr:GetCurrentWind()
+        if mgr.GetCurrentWind then
+            local wind = mgr:GetCurrentWind()
             table.insert(result, "当前风: " .. tostring(wind))
         end
+    else
+        table.insert(result, "错误: g_WeatherLogicMgr 不存在")
     end
     return table.concat(result, "\\n")
     """
@@ -452,20 +523,36 @@ def clear_all_festival_ads():
 # ============================================================
 
 def grow_all_cities():
-    """所有城市成长"""
+    """所有城市成长（先确保 playerInfo 已重建，避免 GetPlayerInfo 为 nil 报错）"""
     lua = """
     local result = {}
-    if g_CityRankManager then
-        local ok, err = pcall(function()
-            g_CityRankManager:AllCitiesGrow()
-        end)
-        if ok then
-            table.insert(result, "所有城市已成长")
-        else
-            table.insert(result, "成长失败: " .. tostring(err))
-        end
-    else
+    local mgr = g_CityRankManager
+    if not mgr then
         table.insert(result, "错误: g_CityRankManager 不存在")
+        return table.concat(result, "\\n")
+    end
+    local ok, err = pcall(function()
+        -- AllCitiesGrow 首行就读 playerInfo.cityBoom；未就绪时先重建 playerInfo
+        local info = mgr.GetPlayerInfo and mgr:GetPlayerInfo() or nil
+        if not info then
+            if mgr.UpdatePlayerInfo then mgr:UpdatePlayerInfo() end
+            info = mgr.GetPlayerInfo and mgr:GetPlayerInfo() or nil
+        end
+        if not info then
+            error("playerInfo 仍为空（城市排行尚未初始化，请先进入主城）")
+        end
+        if mgr.AllCitiesGrow then
+            mgr:AllCitiesGrow()
+        else
+            error("AllCitiesGrow 方法不存在")
+        end
+    end)
+    if ok then
+        local n = 0
+        if mgr.tbCityList then n = #mgr.tbCityList end
+        table.insert(result, "所有城市已成长（" .. tostring(n) .. " 座）")
+    else
+        table.insert(result, "成长失败: " .. tostring(err))
     end
     return table.concat(result, "\\n")
     """
@@ -564,14 +651,18 @@ def set_boom_level(level):
     """
     lua = """
     local result = {}
-    if g_camp then
-        g_camp.boomLevel = %d
+    if g_camp and g_camp.boom then
+        if g_camp.boom.setBoom then
+            g_camp.boom:setBoom(%d)
+        else
+            g_camp.boom.boomLevel = %d
+        end
         table.insert(result, "鸿业等级已设为: %d")
     else
-        table.insert(result, "错误: g_camp 不存在")
+        table.insert(result, "错误: g_camp/boom 子表不存在")
     end
     return table.concat(result, "\\n")
-    """ % (level, level)
+    """ % (level, level, level)
     return execute_lua_safe(lua)
 
 
@@ -602,14 +693,26 @@ def set_creativity(value):
     """
     lua = """
     local result = {}
-    if g_camp then
-        g_camp.creativity = %d
-        table.insert(result, "创造力已设为: %d")
+    if g_camp and g_camp.creativity then
+        local cre = g_camp.creativity
+        if cre.SetCreativity then
+            cre:SetCreativity(%d)
+        else
+            cre.creativity = %d
+        end
+        -- 保证上限不小于设定值，避免面板剩余创造力为负
+        pcall(function()
+            if cre.GetCreativityLimit and cre:GetCreativityLimit() < %d then
+                cre:SetCreativityLimit(%d)
+            end
+        end)
+        local cur = cre.GetCreativity and cre:GetCreativity() or cre.creativity
+        table.insert(result, "创造力已设为: " .. tostring(cur))
     else
-        table.insert(result, "错误: g_camp 不存在")
+        table.insert(result, "错误: g_camp/creativity 子表不存在")
     end
     return table.concat(result, "\\n")
-    """ % (value, value)
+    """ % (value, value, value, value)
     return execute_lua_safe(lua)
 
 
@@ -622,13 +725,20 @@ def set_money(value):
     lua = """
     local result = {}
     if g_camp then
-        g_camp.m_nMoneyRecord = %d
-        table.insert(result, "金钱已设为: %d")
+        if g_camp.ModifySourceValue and %d ~= 0 then
+            g_camp:ModifySourceValue(1, %d, false, false, true)
+        else
+            g_camp.m_tbSource[1] = %d
+            pcall(function() g_LPostManager:ModifyCampRes(1, %d) end)
+            pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateBaseBlockSources, g_camp.nId) end)
+        end
+        local after = g_camp.GetSourceValue and g_camp:GetSourceValue(1) or g_camp.m_tbSource[1]
+        table.insert(result, "金钱已设为: " .. tostring(after))
     else
         table.insert(result, "错误: g_camp 不存在")
     end
     return table.concat(result, "\\n")
-    """ % (value, value)
+    """ % (value, value, value, value)
     return execute_lua_safe(lua)
 
 
@@ -640,14 +750,27 @@ def set_prosperity(value):
     """
     lua = """
     local result = {}
-    if g_camp then
-        g_camp.prosperity = %d
-        table.insert(result, "昌盛值已设为: %d")
+    if g_camp and g_camp.boom then
+        local boom = g_camp.boom
+        if boom.SetProsperityScore then
+            boom:SetProsperityScore(%d)
+        else
+            boom.prosperity = %d
+        end
+        -- 按分数重算昌盛等级并刷新面板
+        pcall(function()
+            local lv = boom.GetProsperityLevelByScore and boom:GetProsperityLevelByScore(%d)
+            if lv then boom:SetProsperityLevel(lv) end
+        end)
+        local score = boom.GetProsperityScoreValue and boom:GetProsperityScoreValue() or boom.prosperity
+        local lv2 = boom.GetProsperityLevel and boom:GetProsperityLevel()
+        pcall(function() g_LHBUIProvider:EmitTo("LProsperityProvider", g_LHBUIEvents.S2UI_OnUpdateBoom, lv2) end)
+        table.insert(result, "昌盛值已设为: " .. tostring(score) .. "（等级 " .. tostring(lv2) .. "）")
     else
-        table.insert(result, "错误: g_camp 不存在")
+        table.insert(result, "错误: g_camp/boom 子表不存在")
     end
     return table.concat(result, "\\n")
-    """ % (value, value)
+    """ % (value, value, value)
     return execute_lua_safe(lua)
 
 
@@ -656,15 +779,20 @@ def get_core_stats():
     lua = """
     local result = {}
     if g_camp then
-        table.insert(result, "鸿业等级: " .. tostring(g_camp.boomLevel or "未知"))
-        table.insert(result, "昌盛值: " .. tostring(g_camp.prosperity or "未知"))
-        table.insert(result, "昌盛等级: " .. tostring(g_camp.prosperityLevel or "未知"))
+        local boom = g_camp.boom
+        local cre = g_camp.creativity
+        table.insert(result, "鸿业等级: " .. tostring(boom and boom.boomLevel or "未知"))
+        table.insert(result, "昌盛值: " .. tostring(boom and boom.prosperity or "未知"))
+        table.insert(result, "昌盛等级: " .. tostring(boom and boom.prosperityLevel or "未知"))
         table.insert(result, "幸福度分数: " .. tostring(g_camp.m_nHappinessScore or "未知"))
         table.insert(result, "幸福度等级: " .. tostring(g_camp.m_nHappinessLevel or "未知"))
-        table.insert(result, "创造力: " .. tostring(g_camp.creativity or "未知"))
-        table.insert(result, "创造力上限: " .. tostring(g_camp.creativityLimit or "未知"))
-        table.insert(result, "金钱: " .. tostring(g_camp.m_nMoneyRecord or "未知"))
-        table.insert(result, "活跃灾害: " .. tostring(g_camp.m_nActiveDisasters or "未知"))
+        table.insert(result, "创造力: " .. tostring(cre and cre.creativity or "未知"))
+        table.insert(result, "创造力上限: " .. tostring(cre and cre.creativityLimit or "未知"))
+        local money = g_camp.GetSourceValue and g_camp:GetSourceValue(1) or g_camp.m_tbSource[1]
+        table.insert(result, "金钱: " .. tostring(money or "未知"))
+        local activeNum = "未知"
+        if g_camp.GetActiveDisasterNum then activeNum = tostring(g_camp:GetActiveDisasterNum()) end
+        table.insert(result, "活跃灾害: " .. activeNum)
         table.insert(result, "已过天数: " .. tostring(g_camp.m_nPassedDays or "未知"))
     else
         table.insert(result, "错误: g_camp 不存在")

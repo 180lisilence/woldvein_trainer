@@ -250,6 +250,39 @@ def _bin_dir(game_path):
     return os.path.join(game_path, os.path.dirname(GAME_EXE_REL))
 
 
+def normalize_game_dir(chosen):
+    """把用户浏览选中的目录归一化为游戏根目录。
+
+    接受游戏根目录；若用户误选到 bin64 子目录，则自动向上退一级。
+    返回 (root_dir, exe_path)；找不到主程序时 root_dir 为 None，exe_path 为期望路径。
+    本函数不抛异常。
+    """
+    if not chosen:
+        return None, None
+    try:
+        cand = os.path.abspath(chosen)
+        exe = os.path.join(cand, GAME_EXE_REL)
+        # 逐层向上最多退两级，直到主程序存在（兼容误选 bin64 或再深一层目录）
+        for _ in range(2):
+            if os.path.isfile(exe):
+                break
+            parent = os.path.dirname(cand)
+            if not parent or parent == cand:
+                break
+            cand = parent
+            exe = os.path.join(cand, GAME_EXE_REL)
+        # 也接受主程序直接放在所选目录下（basename 匹配）
+        if not os.path.isfile(exe):
+            direct = os.path.join(cand, GAME_EXE_NAME)
+            if os.path.isfile(direct):
+                exe = direct
+        if not os.path.isfile(exe):
+            return None, exe
+        return cand, exe
+    except Exception:
+        return None, None
+
+
 # ---------------------------------------------------------------- 进程检测
 def _running_names():
     """返回当前正在跑的进程名集合（小写）。不依赖第三方库。"""

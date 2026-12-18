@@ -228,6 +228,44 @@ class TestInstallUninstall(unittest.TestCase):
         self.assertIn("模拟器", msg_b)
 
 
+class TestNormalizeDir(unittest.TestCase):
+    """浏览选目录的归一化：根目录接受、误选 bin64 自动退级、无关目录判无效"""
+
+    def _fake_game(self):
+        d = tempfile.mkdtemp(prefix="oc_norm_")
+        self.addCleanup(shutil.rmtree, d, True)
+        b = os.path.join(d, os.path.dirname(oc.GAME_EXE_REL))
+        os.makedirs(b, exist_ok=True)
+        with open(os.path.join(d, oc.GAME_EXE_REL), "wb") as f:
+            f.write(b"MZ fake")
+        return d
+
+    def test_pick_root_dir(self):
+        d = self._fake_game()
+        root, exe = oc.normalize_game_dir(d)
+        self.assertEqual(root, d)
+        self.assertTrue(os.path.isfile(exe))
+
+    def test_pick_bin64_auto_steps_up(self):
+        d = self._fake_game()
+        bin64 = os.path.join(d, os.path.dirname(oc.GAME_EXE_REL))
+        root, exe = oc.normalize_game_dir(bin64)
+        self.assertEqual(root, d, "选到 bin64 应自动退一级到游戏根")
+        self.assertTrue(os.path.isfile(exe))
+
+    def test_unrelated_dir_rejected(self):
+        d = tempfile.mkdtemp(prefix="oc_norm_bad_")
+        self.addCleanup(shutil.rmtree, d, True)
+        root, exe = oc.normalize_game_dir(d)
+        self.assertIsNone(root)
+        self.assertIsNotNone(exe)
+
+    def test_empty_input_no_raise(self):
+        root, exe = oc.normalize_game_dir("")
+        self.assertIsNone(root)
+        self.assertIsNone(exe)
+
+
 class TestOfflineUi(unittest.TestCase):
     """离线页面冒烟"""
 

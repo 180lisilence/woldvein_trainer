@@ -192,9 +192,10 @@ def _diagnose_game(game_pid=None, config=None):
                 lines.append(f"  Lua DLL: {'[存在]' if os.path.exists(lua_dll) else '[缺失!]'} {lua_dll}")
                 lines.append(f"  存档目录: {'[存在]' if os.path.exists(save_dir) else '[不存在]'} {save_dir}")
 
-                # 存档文件数量
+                # 存档文件数量（游戏存档为 .boh，兼容历史 .dat 后缀，与 game_monitor 口径一致）
                 if os.path.exists(save_dir):
-                    saves = [f for f in os.listdir(save_dir) if f.endswith(".dat")]
+                    saves = [f for f in os.listdir(save_dir)
+                             if f.endswith(".boh") or f.endswith(".dat")]
                     lines.append(f"  存档文件: {len(saves)} 个")
     except Exception as e:
         lines.append(f"  游戏状态获取失败: {e}")
@@ -232,11 +233,14 @@ def _diagnose_environment():
         except Exception as e:
             lines.append(f"  目录写权限: [失败!] {e}")
 
-        # 检查管理员权限
+        # 检查管理员权限（仅 Windows 有该概念；其它平台标注不适用）
         try:
-            import ctypes
-            is_admin = ctypes.windll.shell32.IsUserAnAdmin() != 0
-            lines.append(f"  管理员权限: {'[是]' if is_admin else '[否]'}")
+            if sys.platform == "win32":
+                import ctypes
+                is_admin = ctypes.windll.shell32.IsUserAnAdmin() != 0
+                lines.append(f"  管理员权限: {'[是]' if is_admin else '[否]'}")
+            else:
+                lines.append("  管理员权限: [不适用]")
         except Exception:
             pass
 

@@ -22,6 +22,20 @@ import sys
 _SINGLE_INSTANCE_HANDLE = None
 
 
+def _exe_dir():
+    """exe（或源码入口）所在目录。所有相对路径都以它为基准，避免从快捷方式启动时 CWD 落在 System32 之类目录。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+# 尽早把工作目录切到程序自身目录；此后任何遗漏的相对路径读取都不会依赖启动方式
+try:
+    os.chdir(_exe_dir())
+except Exception:
+    pass
+
+
 def _ensure_single_instance():
     global _SINGLE_INSTANCE_HANDLE
     if os.name != "nt":

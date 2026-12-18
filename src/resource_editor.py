@@ -62,12 +62,18 @@ def add_resource(resource_id, amount=RESOURCE_ADD_AMOUNT):
     code = LUA_ADD_RESOURCE % (resource_id, amount)
     success, result = execute_lua_safe(code)
 
-    # 检查返回值类型：Lua返回布尔→C转数字1/0
-    if success and isinstance(result, int) and result > 0:
+    # 模板返回 "before->after" 字符串；旧兜底返回整数 1/0
+    after = None
+    if success and isinstance(result, str) and "->" in result:
+        parts = result.split("->")
+        after = parts[1].strip() if len(parts) > 1 else None
+        log_success(f"{name} +{amount:,}" + (f"（当前 {after}）" if after is not None else ""))
+        return True
+    elif success and isinstance(result, int) and result > 0:
         log_success(f"{name} +{amount:,}")
         return True
     else:
-        log_error(f"{name} 增加失败（可能g_camp未就绪，请先进入游戏场景）")
+        log_error(f"{name} 增加失败（可能g_camp未就绪，请先进入游戏场景）: {result}")
         return False
 
 
@@ -145,19 +151,15 @@ def add_all_resources(amount=RESOURCE_ADD_AMOUNT):
 
 LUA_ZERO_RESOURCES = r"""
 local ok, err = pcall(function()
-    if not g_camp or not g_camp.m_tbSource then
-        return 0
-    end
-    -- 将所有资源归零（跳过人口 id=7）
-    local ids = {1, 2, 3, 4, 5, 6, 19, 20}
+    if not g_camp then return 0 end
+    -- 将所有资源归零（跳过人口 id=7；id25 精华）
+    local ids = {1, 2, 3, 4, 5, 6, 19, 20, 25}
     for _, id in ipairs(ids) do
-        if g_camp.m_tbSource[id] then
-            g_camp.m_tbSource[id] = 0
-        end
+        g_camp.m_tbSource[id] = 0
+        pcall(function() g_LPostManager:ModifyCampRes(id, 0) end)
     end
-    -- 触发资源刷新
-    pcall(function() g_camp:OnResourceChange() end)
-    pcall(function() S2UI_UpdateSource() end)
+    -- 触发资源面板刷新（原生 provider 事件）
+    pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateBaseBlockSources, g_camp.nId) end)
     return 1
 end)
 if not ok then return 0 end
@@ -170,7 +172,7 @@ local ok, err = pcall(function()
     -- 恢复幸福度为初始值
     g_camp.m_nHappinessScore = 60
     g_camp.m_nHappinessLevel = 1
-    pcall(function() S2UI_UpdateHappiness() end)
+    pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateHappiness, g_camp.nId) end)
     return 1
 end)
 if not ok then return 0 end

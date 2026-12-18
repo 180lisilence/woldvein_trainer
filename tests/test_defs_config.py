@@ -88,7 +88,7 @@ class TestConstants(unittest.TestCase):
         self.c = constants
 
     def test_version_format(self):
-        self.assertRegex(self.c.APP_VERSION, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(self.c.APP_VERSION, r"^\d+\.\d+\.\d+(\.\d+)?$")
 
     def test_trainer_repo_set(self):
         self.assertRegex(self.c.TRAINER_REPO, r"^[\w.-]+/[\w.-]+$")

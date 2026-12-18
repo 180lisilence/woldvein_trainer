@@ -93,6 +93,7 @@ a = Analysis(
         'src.ai.llm_client',
         'src.ai.agent_loop',
         'src.ai.bridge',
+        'keyboard',
         'tkinter.simpledialog',
     ],
     hookspath=[],

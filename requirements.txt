@@ -2,3 +2,5 @@
 # 标准库：tkinter / ctypes / json / threading / zipfile 等无需安装
 # psutil 为可选增强（进程/内存/磁盘信息），缺失时诊断模块自动降级
 psutil>=5.9.0
+# keyboard 提供 Windows 全局热键钩子；缺失时热键功能静默降级（设置页有提示）
+keyboard>=0.13.5 ; sys_platform == "win32"

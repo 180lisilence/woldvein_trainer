@@ -43,9 +43,11 @@ from src import cheat_tools
 from src import npc_controller
 from src import save_codec, save_fields
 from src.hotkey_defs import HOTKEY_DEFS, get_default_hotkeys, get_hotkey_names
+from src import hotkey_manager
 from src.constants import (
     APP_VERSION, DEFAULT_GAME_PATH, SIM_COMMON_REL, RESOURCE_ADD_AMOUNT, FAME_ADD_AMOUNT,
-    STEAM_APP_ID, STEAM_RUN_URL,
+    STEAM_APP_ID, STEAM_RUN_URL, GAME_EXE_REL, GAME_EXE_NAME,
+    OFFICIAL_URL, USER_GROUP,
 )
 
 # 新增模块导入（v0.4.6 UI集成）
@@ -105,15 +107,36 @@ DARK_COLORS = {
 LIGHT_COLORS = COLORS.copy()
 _current_theme = "light"
 
+
+def _theme_palette(theme_id):
+    return DARK_COLORS if theme_id == "dark" else LIGHT_COLORS
+
+
+def apply_theme_preset(theme_id):
+    """启动/恢复时把整套主题 Token 整表预置进 COLORS。
+
+    先按持久化主题上色再构建 UI，避免“先白一下再变深色”的 FOUC 闪屏。
+    """
+    global _current_theme, COLORS
+    COLORS.clear()
+    COLORS.update(_theme_palette(theme_id))
+    _current_theme = "dark" if theme_id == "dark" else "light"
+    return _current_theme
+
+
+# 轻/深色值成对表（按 key 顺序对齐，小写）。同色值被多个 key 复用时，
+# 扁平对表按序命中首个，避免 dict 唯一键覆盖造成错映射。
+def _build_pairs(src, dst):
+    return [(str(a).lower(), str(b).lower()) for a, b in zip(src.values(), dst.values())]
+
+
+_LIGHT_DARK_PAIRS = _build_pairs(LIGHT_COLORS, DARK_COLORS)
+_DARK_LIGHT_PAIRS = _build_pairs(DARK_COLORS, LIGHT_COLORS)
+
+
 def toggle_theme():
     """切换深浅主题"""
-    global _current_theme, COLORS
-    if _current_theme == "light":
-        COLORS.update(DARK_COLORS)
-        _current_theme = "dark"
-    else:
-        COLORS.update(LIGHT_COLORS)
-        _current_theme = "light"
+    apply_theme_preset("light" if _current_theme == "dark" else "dark")
     return _current_theme
 FONT = "微软雅黑"
 # 自动适配开发环境和 PyInstaller 打包环境。
@@ -147,6 +170,10 @@ class TrainerApp:
         self.root.title(f"平野孤鸿 全能修改器 {VERSION}")
         self.root.geometry("1200x750")
         self.root.minsize(900, 600)
+
+        self.config = load_config()
+        # 先按持久化主题预置整套色值，再上色/构建 UI，防启动 FOUC 闪屏
+        apply_theme_preset(self.config.get("theme", "light"))
         self.root.configure(bg=COLORS["bg"])
 
         self.current_nav = 0
@@ -155,13 +182,13 @@ class TrainerApp:
         self.func_items = []
         self.game_pid = None
         self.dll_injected = False
-        self.config = load_config()
         self.creative_vars = {}
         self.resource_entries = {}
 
         init_log()
         set_log_callback(self._on_log_message)
         self._build_ui()
+        self._apply_ttk_style()
         self._switch_nav(0)
         self._start_status_timer()
         # 后台非阻塞检查更新；无更新/检查失败仅记日志，不打断启动
@@ -251,22 +278,92 @@ class TrainerApp:
         for child in widget.winfo_children():
             self._bind_mousewheel(child, canvas)
 
+    # 需要随主题反查替换的配色选项（补齐高亮/激活/选中态，避免残留旧色）
+    _RECOLOR_OPTS = ("bg", "fg", "highlightbackground", "highlightcolor",
+                     "activebackground", "activeforeground",
+                     "selectbackground", "selectforeground")
+
+    def _recolor_one(self, w):
+        """把单个控件上残留的旧主题色替换为新主题对应色（局部刷色，不重建树）。
+
+        轻/深双向映射在模块级建好，这里 O(1) 查表，不再逐键遍历两套字典。
+        """
+        for opt in self._RECOLOR_OPTS:
+            try:
+                cur = str(w.cget(opt)).lower()
+            except Exception:
+                continue
+            new = None
+            for a, b in _LIGHT_DARK_PAIRS:
+                if cur == a:
+                    new = b
+                    break
+            if new is None:
+                for a, b in _DARK_LIGHT_PAIRS:
+                    if cur == a:
+                        new = b
+                        break
+            if new is not None:
+                try:
+                    w.config(**{opt: new})
+                except Exception:
+                    pass
+
+    def _walk_recolor(self, widget):
+        for w in widget.winfo_children():
+            self._recolor_one(w)
+            self._walk_recolor(w)
+
+    def _recolor_tree(self, widget):
+        """整树刷色后收尾一次提交，避免中途逐控件即时重排重绘。"""
+        self._walk_recolor(widget)
+        try:
+            self.root.update_idletasks()
+        except Exception:
+            pass
+
+    def _apply_ttk_style(self):
+        """让 ttk 原生控件（下拉/滚动条/输入框/按钮）跟随当前主题，内外同步。"""
+        try:
+            from tkinter import ttk as _ttk
+            style = _ttk.Style()
+            style.theme_use("default")
+            c = COLORS
+            style.configure(".", background=c["bg"], foreground=c["fg"],
+                            fieldbackground=c["bg_card"], bordercolor=c["border"])
+            style.configure("TFrame", background=c["bg"])
+            style.configure("TCombobox", fieldbackground=c["bg_card"],
+                            foreground=c["fg"], background=c["bg_sidebar"],
+                            bordercolor=c["border"], arrowcolor=c["fg"])
+            style.map("TCombobox",
+                      fieldbackground=[("readonly", c["bg_card"])],
+                      foreground=[("readonly", c["fg"])],
+                      background=[("readonly", c["bg_sidebar"])])
+            style.configure("TScrollbar", background=c["bg_sidebar"],
+                            troughcolor=c["bg"], bordercolor=c["border"],
+                            arrowcolor=c["fg_muted"])
+            style.configure("TEntry", fieldbackground=c["bg_card"],
+                            foreground=c["fg"], bordercolor=c["border"])
+            style.configure("TButton", background=c["bg_sidebar"],
+                            foreground=c["fg"], bordercolor=c["border"])
+        except Exception:
+            pass
+
+    def _refresh_sidebar_highlight(self):
+        """按当前 current_nav 刷新侧栏导航按钮高亮配色（不重建中栏/右侧）。"""
+        for i, btn in enumerate(self.nav_buttons):
+            sel = i == self.current_nav
+            btn.config(bg=COLORS["bg_sidebar_sel"] if sel else COLORS["bg_sidebar"],
+                       fg=COLORS["fg_sidebar_sel"] if sel else COLORS["fg_sidebar"])
+
     def _toggle_theme(self):
-        """切换深浅主题"""
+        """切换深浅主题：局部刷色，不销毁整棵 UI、不延迟重建。"""
         theme = toggle_theme()
-        if theme == "dark":
-            self.theme_btn.config(text="☀️")
-        else:
-            self.theme_btn.config(text="🌙")
-        # 保存当前导航位置
-        current_nav = self.current_nav
-        # 销毁并重建UI
-        for widget in self.root.winfo_children():
-            widget.destroy()
+        self.theme_btn.config(text="☀️" if theme == "dark" else "🌙")
         self.root.configure(bg=COLORS["bg"])
-        self._build_ui()
-        # 延迟恢复导航位置（确保UI完全构建）
-        self.root.after(100, lambda: self._switch_nav(current_nav))
+        self._recolor_tree(self.root)
+        self._refresh_sidebar_highlight()
+        self._apply_ttk_style()
         log_info(f"已切换到{'深色' if theme == 'dark' else '浅色'}主题")
 
     def _on_language_change(self, event=None):
@@ -285,20 +382,18 @@ class TrainerApp:
     def _on_theme_change(self, event=None):
         """主题切换处理"""
         theme_name = self.theme_var.get()
+        theme_id = "dark" if theme_name == "深色" else "light"
         theme_mgr = get_theme_manager()
-        if theme_name == "深色":
-            theme_mgr.set_theme("dark")
-            global _current_theme, COLORS
-            COLORS.update(DARK_COLORS)
-            _current_theme = "dark"
-        else:
-            theme_mgr.set_theme("light")
-            COLORS.update(LIGHT_COLORS)
-            _current_theme = "light"
+        theme_mgr.set_theme(theme_id)
+        apply_theme_preset(theme_id)
         self.config["theme"] = _current_theme
         save_config(self.config)
+        self.root.configure(bg=COLORS["bg"])
+        self.theme_btn.config(text="☀️" if _current_theme == "dark" else "🌙")
+        self._recolor_tree(self.root)
+        self._refresh_sidebar_highlight()
+        self._apply_ttk_style()
         log_success(f"主题已切换为: {theme_name}")
-        self._toggle_theme()
 
     def _on_emergency_stop(self):
         """紧急停止处理"""
@@ -373,8 +468,72 @@ class TrainerApp:
     def _run_async(self, func, *args):
         threading.Thread(target=func, args=args, daemon=True).start()
 
+    def _show_report_dialog(self, title, text):
+        """大弹窗展示完整长文本（诊断/列表/解锁状态），可滚动、可复制。"""
+        def build():
+            dlg = tk.Toplevel(self.root)
+            dlg.title(title)
+            dlg.transient(self.root)
+            dlg.geometry("620x420")
+            dlg.minsize(460, 300)
+            body = COLORS["bg_card"]
+            box = scrolledtext.ScrolledText(dlg, font=(FONT, 11), wrap=tk.WORD, bg=body,
+                                            fg=COLORS["fg"], padx=10, pady=8)
+            box.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+            box.insert(tk.END, str(text or "（无内容）"))
+            box.config(state=tk.DISABLED)
+            bar = tk.Frame(dlg, bg=body)
+            bar.pack(fill=tk.X, padx=12, pady=(0, 12))
+            status_lbl = tk.Label(bar, text="", bg=body, fg=COLORS["fg_muted"])
+            status_lbl.pack(side=tk.RIGHT, padx=10)
+
+            def _copy():
+                self.root.clipboard_clear()
+                self.root.clipboard_append(str(text or ""))
+                status_lbl.config(text="已复制")
+
+            tk.Button(bar, text="复制全文", font=(FONT, 10), command=_copy).pack(side=tk.LEFT)
+            tk.Button(bar, text="关闭", font=(FONT, 10), command=dlg.destroy).pack(side=tk.RIGHT)
+        self.root.after(0, build)
+
+    def _run_async_report(self, func, title, *args, ok_title="操作完成", fail_title="操作失败", **kwargs):
+        """后台执行 func，把返回值在主线程大弹窗回显。
+
+        支持返回：(ok, text) 二元组 / 纯字符串 / bool；异常也弹错误窗。
+        """
+        def worker():
+            ok, text = True, ""
+            try:
+                ret = func(*args, **kwargs)
+                if isinstance(ret, tuple) and len(ret) >= 1:
+                    ok = bool(ret[0])
+                    text = ret[1] if len(ret) >= 2 else ""
+                elif isinstance(ret, str):
+                    ok, text = True, ret
+                else:
+                    ok, text = bool(ret), ""
+            except Exception as e:
+                ok, text = False, f"执行异常: {e}"
+
+            def done():
+                if ok:
+                    if text:
+                        self._show_report_dialog(title, text)
+                    else:
+                        messagebox.showinfo(ok_title, title, parent=self.root)
+                else:
+                    messagebox.showerror(fail_title, text or title, parent=self.root)
+            self.root.after(0, done)
+        threading.Thread(target=worker, daemon=True).start()
+
     # ===== 构建三栏布局 =====
     def _build_ui(self):
+        # 底部版本条（左下角常驻版本号，便于现场核验版本）
+        footer = tk.Frame(self.root, bg=COLORS["bg_sidebar"], height=22)
+        footer.pack(side=tk.BOTTOM, fill=tk.X)
+        footer.pack_propagate(False)
+        tk.Label(footer, text=f"  {VERSION}", font=(FONT, 9), bg=COLORS["bg_sidebar"],
+                 fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
         main = tk.Frame(self.root, bg=COLORS["bg"])
         main.pack(fill=tk.BOTH, expand=True)
         self._build_sidebar(main)
@@ -404,7 +563,7 @@ class TrainerApp:
             self.nav_buttons.append(btn)
         tk.Frame(self.sidebar, bg=COLORS["bg_sidebar"]).pack(fill=tk.BOTH, expand=True)
         # 主题切换按钮
-        self.theme_btn = tk.Button(self.sidebar, text="🌙", font=(FONT, 18), bg=COLORS["bg_sidebar"],
+        self.theme_btn = tk.Button(self.sidebar, text=("☀️" if _current_theme == "dark" else "🌙"), font=(FONT, 18), bg=COLORS["bg_sidebar"],
                                   fg=COLORS["fg_sidebar"], bd=0, relief=tk.FLAT, cursor="hand2",
                                   activebackground=COLORS["bg_sidebar_sel"], activeforeground=COLORS["fg_sidebar_sel"],
                                   command=self._toggle_theme)
@@ -453,6 +612,10 @@ class TrainerApp:
 
         # v0.5.0 索引表（与 _build_sidebar 的 NAV_ITEMS 严格一一对应）
         #   0 主页  1 创造  2 工具  3 优化  4 存档  5 监控  6 内部  7 离线  8 设置
+        # 置灰不可点条目：(nav, func_idx)，点击不响应、不切面板
+        self.disabled_items = {(0, 0), (0, 1),
+                               (1, 1), (1, 2), (1, 3),
+                               (4, 1), (4, 2), (4, 3)}
         self.func_data = {
             0: [("","游戏概览","查看游戏运行状态",False),("","快速操作","启动游戏/注入DLL",True)],
             1: [("","鸿业满级","鸿业等级满级",False),("","全建筑解锁","解锁所有建筑",False),
@@ -525,7 +688,8 @@ class TrainerApp:
                         font=(FONT, 9), bg=COLORS["bg_card"], fg=COLORS["fg_muted"],
                         anchor="w").pack(fill=tk.X, padx=12, pady=(8, 2))
             self._create_func_item(i, icon, name, desc, dot, search_result=True,
-                                   nav_idx=nav_idx, func_idx=func_idx)
+                                   nav_idx=nav_idx, func_idx=func_idx,
+                                   disabled=(nav_idx, func_idx) in self.disabled_items)
 
     def _switch_nav(self, index):
         self.current_nav = index
@@ -537,25 +701,41 @@ class TrainerApp:
         self.func_items = []
         items = self.func_data.get(index, [])
         for i, (icon, name, desc, dot) in enumerate(items):
-            self._create_func_item(i, icon, name, desc, dot)
+            self._create_func_item(i, icon, name, desc, dot,
+                                   disabled=(index, i) in self.disabled_items)
         if items:
-            self._switch_func(0)
+            first_ok = next((i for i in range(len(items))
+                             if (index, i) not in self.disabled_items), None)
+            if first_ok is not None:
+                self._switch_func(first_ok)
+            else:
+                # 整组条目均置灰：仍渲染该组默认面板，但不高亮任何中栏条目
+                self.current_func = -1
+                self.title_label.config(text=f"{items[0][0]} {items[0][1]}")
+                self._update_action_panel(index, 0, items[0][1])
 
-    def _create_func_item(self, index, icon, name, desc, has_dot, search_result=False, nav_idx=None, func_idx=None):
-        frame = tk.Frame(self.list_inner, bg=COLORS["bg_card"], cursor="hand2")
+    def _create_func_item(self, index, icon, name, desc, has_dot, search_result=False, nav_idx=None, func_idx=None, disabled=False):
+        frame = tk.Frame(self.list_inner, bg=COLORS["bg_card"], cursor="arrow" if disabled else "hand2")
         frame.pack(fill=tk.X, padx=4, pady=1)
-        icon_l = tk.Label(frame, text="", font=(FONT, 16), bg=COLORS["bg_card"], fg=COLORS["fg"])
+        icon_l = tk.Label(frame, text="", font=(FONT, 16), bg=COLORS["bg_card"],
+                          fg=COLORS["fg_muted"] if disabled else COLORS["fg"])
         icon_l.pack(side=tk.LEFT, padx=(8, 6), pady=8)
         text_f = tk.Frame(frame, bg=COLORS["bg_card"])
         text_f.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        name_l = tk.Label(text_f, text=name, font=(FONT, 12, "bold"), bg=COLORS["bg_card"], fg=COLORS["fg"], anchor="w")
+        name_l = tk.Label(text_f, text=name, font=(FONT, 12, "bold"), bg=COLORS["bg_card"],
+                          fg=COLORS["fg_muted"] if disabled else COLORS["fg"], anchor="w")
         name_l.pack(fill=tk.X)
-        desc_l = tk.Label(text_f, text=desc, font=(FONT, 10), bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w")
+        desc_l = tk.Label(text_f, text=desc, font=(FONT, 10), bg=COLORS["bg_card"],
+                          fg=COLORS["fg_muted"], anchor="w")
         desc_l.pack(fill=tk.X)
         dot_l = tk.Label(frame, text="●", font=(FONT, 8), bg=COLORS["bg_card"], fg=COLORS["error"]) if has_dot else None
         if dot_l: dot_l.pack(side=tk.RIGHT, padx=8, pady=8)
         item = {"frame": frame, "icon": icon_l, "name": name_l, "desc": desc_l, "text_frame": text_f, "dot": dot_l}
         self.func_items.append(item)
+
+        # 置灰条目：不绑点击、不响应 hover 变色
+        if disabled:
+            return
 
         # 点击处理：搜索结果需要切换到对应导航和功能
         if search_result and nav_idx is not None and func_idx is not None:
@@ -584,6 +764,8 @@ class TrainerApp:
         if item["dot"]: item["dot"].config(bg=bg)
 
     def _switch_func(self, index):
+        if (self.current_nav, index) in self.disabled_items:
+            return
         self.current_func = index
         for i, item in enumerate(self.func_items):
             bg = COLORS["bg_selected"] if i == index else COLORS["bg_card"]
@@ -707,6 +889,7 @@ class TrainerApp:
         self._monitor_running = False
         for w in self.content_inner.winfo_children():
             w.destroy()
+        self.content_inner.update_idletasks()
         # v0.5.0：顺序与 NAV_ITEMS / func_data 一致（修掉 0.4.9 优化↔存档错位）
         if nav == 0: self._build_home()
         elif nav == 1: self._build_creative()
@@ -717,7 +900,6 @@ class TrainerApp:
         elif nav == 6: self._build_internal(func)
         elif nav == 7: self._build_offline_tools(func)
         elif nav == 8: self._build_settings(func)
-        self._bind_mousewheel(self.content_inner, self.content_canvas)
         self._bind_mousewheel(self.content_inner, self.content_canvas)
 
     def _build_home(self):
@@ -796,7 +978,7 @@ class TrainerApp:
         log_info("=== 系统诊断报告 ===")
         for line in report.split("\n"):
             log_info(line)
-        messagebox.showinfo("诊断完成", "系统诊断已完成，结果请查看日志面板。")
+        self._show_report_dialog("系统诊断报告", report)
 
     def _export_diagnosis_report(self):
         """导出诊断报告到文件"""
@@ -1121,6 +1303,8 @@ class TrainerApp:
     def _build_creative(self):
         g = self._group("✨ 创造模式选项")
         self.creative_vars = {}
+        # 与中栏禁用条目对齐：这三个子功能右侧勾选框一并置灰、不可选
+        disabled_creative = {"unlock_all_buildings", "infinite_resources", "unlimited_upgrade"}
         for key, text, desc in [("max_boom","🏆 鸿业满级","鸿业等级设为14级"),
                                  ("unlock_all_buildings","🏗️ 全建筑解锁","解锁所有建筑"),
                                  ("infinite_resources","♾️ 无限资源","建造不消耗资源"),
@@ -1130,27 +1314,29 @@ class TrainerApp:
                                  ("gm_flags","⚡ GM模式","快速建造/忽略地块/全操作"),
                                  ("no_disaster_damage","🏛️ 建筑免灾","建筑不受灾害伤害"),
                                  ("no_disaster","🌤️ 无灾害","不触发任何灾害")]:
-            var = tk.IntVar(value=1)
+            disabled = key in disabled_creative
+            var = tk.IntVar(value=0 if disabled else 1)
             self.creative_vars[key] = var
             row = tk.Frame(g, bg=COLORS["bg_card"])
             row.pack(fill=tk.X, padx=16, pady=4)
             tk.Checkbutton(row, text=f"{text}  -  {desc}", variable=var, font=(FONT, 12),
-                          bg=COLORS["bg_card"], fg=COLORS["fg"], activebackground=COLORS["bg_card"],
-                          selectcolor=COLORS["bg_card"]).pack(anchor=tk.W)
+                          bg=COLORS["bg_card"], fg=COLORS["fg_muted"] if disabled else COLORS["fg"],
+                          activebackground=COLORS["bg_card"], selectcolor=COLORS["bg_card"],
+                          state=tk.DISABLED if disabled else tk.NORMAL).pack(anchor=tk.W)
         sf = tk.Frame(g, bg=COLORS["bg_card"])
         sf.pack(fill=tk.X, padx=16, pady=8)
-        self._btn(sf, "全选", "normal", lambda: [v.set(1) for v in self.creative_vars.values()]).pack(side=tk.LEFT, padx=5)
-        self._btn(sf, "反选", "normal", lambda: [v.set(1-v.get()) for v in self.creative_vars.values()]).pack(side=tk.LEFT, padx=5)
+        self._btn(sf, "全选", "normal", lambda: [v.set(1) for k, v in self.creative_vars.items() if k not in disabled_creative]).pack(side=tk.LEFT, padx=5)
+        self._btn(sf, "反选", "normal", lambda: [v.set(1 - v.get()) for k, v in self.creative_vars.items() if k not in disabled_creative]).pack(side=tk.LEFT, padx=5)
         af = tk.Frame(self.content_inner, bg=COLORS["bg"])
         af.pack(fill=tk.X, padx=20, pady=12)
         self._btn(af, "开启创造模式", "primary", self._on_enable_creative).pack(side=tk.LEFT, padx=5)
-        self._btn(af, "关闭创造模式", "danger", lambda: self._run_async(disable_creative_mode) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(af, "诊断解锁状态", "normal", lambda: self._run_async(diagnose_unlock_status) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(af, "关闭创造模式", "danger", lambda: self._run_async_report(disable_creative_mode, "创造模式已关闭", ok_title="关闭成功", fail_title="关闭失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(af, "诊断解锁状态", "normal", lambda: self._run_async_report(diagnose_unlock_status, "建筑解锁状态诊断") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _on_enable_creative(self):
         if not self._check_dll(): return
         set_creative_options({k: bool(v.get()) for k, v in self.creative_vars.items()})
-        self._run_async(enable_creative_mode)
+        self._run_async_report(enable_creative_mode, "创造模式已开启", ok_title="开启成功", fail_title="开启失败")
 
     # ===== 高级工具页 =====
     def _build_tools(self, func):
@@ -1192,24 +1378,29 @@ class TrainerApp:
         self._btn(bf3, "⏭ 跳过1天", "normal", lambda: self._run_async(advanced_tools.skip_days, 1) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
         self._btn(bf3, "⏭ 跳过10天", "normal", lambda: self._run_async(advanced_tools.skip_days, 10) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
         self._btn(bf3, "⏭ 跳过1月", "normal", lambda: self._run_async(advanced_tools.skip_months, 1) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
-        self._btn(bf3, "🔍 诊断时间", "normal", lambda: self._run_async(advanced_tools.diagnose_time_system) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
+        self._btn(bf3, "🔍 诊断时间", "normal", lambda: self._run_async_report(advanced_tools.diagnose_time_system, "时间系统诊断") if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
 
     def _build_weather_tools(self):
         g = self._group("🌤️ 天气控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "☀️ 固定晴天", "primary", lambda: self._run_async(cheat_tools.fix_weather, True) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🌧️ 恢复天气", "normal", lambda: self._run_async(cheat_tools.fix_weather, False) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 天气诊断", "normal", lambda: self._run_async(cheat_tools.get_weather_info) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "☀️ 固定晴天", "primary", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "sunny", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "☁️ 固定阴天", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "cloudy", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🌧️ 固定雨天", "primary", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "rain", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "❄️ 固定小雪", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "snow", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        bf2 = tk.Frame(g, bg=COLORS["bg_card"])
+        bf2.pack(fill=tk.X, padx=16, pady=(0, 12))
+        self._btn(bf2, "🔄 恢复天气", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "已恢复随机天气", "off", ok_title="恢复成功", fail_title="恢复失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🔍 天气诊断", "normal", lambda: self._run_async_report(cheat_tools.get_weather_info, "天气状态") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_npc_tools(self):
         g = self._group("👤 NPC/谋士管理")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "🔍 探查NPC", "normal", lambda: self._run_async(advanced_tools.get_npc_list) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 探查NPC", "normal", lambda: self._run_async_report(advanced_tools.get_npc_list, "NPC 列表") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "⬆️ 谋士升满级", "primary", lambda: self._run_async(advanced_tools.max_all_advisors) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 探查谋士", "normal", lambda: self._run_async(advanced_tools.probe_advisors) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "👥 人口满员", "primary", lambda: self._run_async(world_tools.full_population_all) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 探查谋士", "normal", lambda: self._run_async_report(advanced_tools.probe_advisors, "谋士列表") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "👥 人口满员", "primary", lambda: self._run_async_report(world_tools.full_population_all, "人口满员结果") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
         # v0.5.1 单个 NPC 受控操作（先探查列表拿 ID，再按 ID 操作）
         bf2 = tk.Frame(g, bg=COLORS["bg_card"])
@@ -1301,7 +1492,7 @@ class TrainerApp:
     def _npc_inspect(self):
         sid = self._choose_npc_id()
         if sid:
-            self._run_async(npc_controller.inspect_npc, sid)
+            self._run_async_report(npc_controller.inspect_npc, "NPC 详情", sid)
 
     def _npc_teleport(self):
         sid = self._choose_npc_id()
@@ -1372,7 +1563,7 @@ class TrainerApp:
         g = self._group("🏠 建造控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "🔍 建筑列表", "normal", lambda: self._run_async(advanced_tools.get_building_list) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 建筑列表", "normal", lambda: self._run_async_report(advanced_tools.get_building_list, "建筑列表") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "⬆️ 全部升级", "primary", lambda: self._confirm_dangerous("全部升级", "确定要将所有建筑升级到顶级吗？", lambda: self._run_async(advanced_tools.upgrade_all_buildings)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "✅ 全部完工", "primary", lambda: self._confirm_dangerous("全部完工", "确定要立即完成所有在建建筑吗？", lambda: self._run_async(advanced_tools.finish_all_buildings)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🏆 升级到顶级", "primary", lambda: self._run_async(world_tools.upgrade_all_to_top) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
@@ -1384,7 +1575,7 @@ class TrainerApp:
         self._btn(bf, "⬆️ 品阶+1", "normal", lambda: self._run_async(advanced_tools.boom_level_up) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🏆 品阶满级", "primary", lambda: self._run_async(advanced_tools.boom_upgrade_to_max) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "✅ 完成条件", "normal", lambda: self._run_async(advanced_tools.complete_city_rank_conditions) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 品阶诊断", "normal", lambda: self._run_async(advanced_tools.diagnose_boom) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 品阶诊断", "normal", lambda: self._run_async_report(advanced_tools.diagnose_boom, "品阶诊断") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🌆 城市全发展", "primary", lambda: self._run_async(cheat_tools.grow_all_cities) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_achievement_tools(self):
@@ -1393,14 +1584,14 @@ class TrainerApp:
         bf.pack(fill=tk.X, padx=16, pady=12)
         self._btn(bf, "🏆 解锁全部成就", "primary", lambda: self._confirm_dangerous("解锁全部成就", "确定要解锁所有Steam成就吗？\n\n此操作可能影响成就获取体验。", lambda: self._run_async(advanced_tools.unlock_all_steam_achievements)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🏆 解锁地块挑战", "primary", lambda: self._run_async(advanced_tools.unlock_block_challenge_achievements) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 探查成就", "normal", lambda: self._run_async(advanced_tools.probe_steam_achievements) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 探查成就", "normal", lambda: self._run_async_report(advanced_tools.probe_steam_achievements, "成就探查") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_plot_tools(self):
         g = self._group("🌾 地块解锁")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
         self._btn(bf, "🔓 解锁全部地块", "primary", lambda: self._confirm_dangerous("解锁全部地块", "确定要解锁所有可建造地块吗？", lambda: self._run_async(advanced_tools.unlock_all_plots)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 探查地块", "normal", lambda: self._run_async(advanced_tools.probe_plots) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 探查地块", "normal", lambda: self._run_async_report(advanced_tools.probe_plots, "地块探查") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_talent_tools(self):
         g = self._group("🧠 天赋系统")
@@ -1409,7 +1600,7 @@ class TrainerApp:
         self._btn(bf, "🔓 解锁全部天赋", "primary", lambda: self._confirm_dangerous("解锁全部天赋", "确定要解锁所有天赋并升级到满级吗？", lambda: self._run_async(cheat_tools.unlock_all_talents)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🏆 天赋全满级", "primary", lambda: self._run_async(cheat_tools.max_all_talents) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "⭐ +200天赋点", "normal", lambda: self._run_async(cheat_tools.add_talent_points_200) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 天赋诊断", "normal", lambda: self._run_async(advanced_tools.diagnose_talent) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 天赋诊断", "normal", lambda: self._run_async_report(advanced_tools.diagnose_talent, "天赋诊断") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_disaster_tools(self):
         g = self._group("🌪️ 灾害控制")
@@ -1440,7 +1631,7 @@ class TrainerApp:
         self._btn(bf, "💡 设置创造力999", "primary", lambda: self._run_async(cheat_tools.set_creativity, 999) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "📈 设置繁荣999", "primary", lambda: self._run_async(cheat_tools.set_prosperity, 999) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🏙️ 设置品阶14", "primary", lambda: self._run_async(cheat_tools.set_boom_level, 14) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔍 核心状态", "normal", lambda: self._run_async(cheat_tools.get_core_stats) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 核心状态", "normal", lambda: self._run_async_report(cheat_tools.get_core_stats, "核心状态") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
         g2 = self._group("🌐 世界工具")
         bf2 = tk.Frame(g2, bg=COLORS["bg_card"])
@@ -1453,7 +1644,7 @@ class TrainerApp:
         self._btn(bf2, "🧮 自动税收", "normal", lambda: self._run_async(world_tools.enable_auto_tax) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "🆓 免税", "primary", lambda: self._run_async(world_tools.enable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "↩ 恢复税收", "normal", lambda: self._run_async(world_tools.disable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf2, "🔍 税收探查", "normal", lambda: self._run_async(world_tools.probe_tax) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🔍 税收探查", "normal", lambda: self._run_async_report(world_tools.probe_tax, "税收探查") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_all_cheats(self):
         g = self._group("🔥 一键全开")
@@ -1711,8 +1902,52 @@ class TrainerApp:
             2: self._build_oc_launch,
             3: self._build_oc_notes,
         }.get(func, self._build_oc_install)
+        # 原理说明页不显示游戏目录栏与离线化状态条，只保留方案描述
+        if func == 3:
+            builder(None)
+            return
+        # 路径选择区在最顶：其余子页都能改游戏目录，路径无效时也能改
+        g_path = self._group("📂 游戏目录")
+        self._oc_path_bar(g_path)
         st = self._oc_draw_header()
         builder(st)
+
+    def _oc_path_bar(self, g):
+        """画当前游戏目录 + 选择目录按钮。"""
+        cur = self.config.get("game_path") or DEFAULT_GAME_PATH
+        row = tk.Frame(g, bg=COLORS["bg_card"])
+        row.pack(fill=tk.X, padx=16, pady=(2, 6))
+        tk.Label(row, text="当前目录：", font=(FONT, 10), bg=COLORS["bg_card"],
+                 fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
+        tk.Label(row, text=cur or "（未设置）", font=(FONT, 10), bg=COLORS["bg_card"],
+                 fg=COLORS["fg"], anchor="w", wraplength=520, justify=tk.LEFT).pack(side=tk.LEFT)
+        bf = tk.Frame(g, bg=COLORS["bg_card"])
+        bf.pack(fill=tk.X, padx=16, pady=(0, 6))
+        self._btn(bf, "📁 选择游戏目录", "primary", self._on_pick_game_dir).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔄 刷新", "normal", self._rebuild_current_page).pack(side=tk.LEFT, padx=5)
+
+    def _on_pick_game_dir(self):
+        """浏览选择游戏安装根目录，校验 bin64\\BalladsOfHongye.exe 后写回 config。"""
+        cur = self.config.get("game_path") or DEFAULT_GAME_PATH
+        initdir = cur if os.path.isdir(cur) else os.path.dirname(DEFAULT_GAME_PATH)
+        chosen = filedialog.askdirectory(
+            title="选择游戏安装目录（应包含 bin64\\BalladsOfHongye.exe）",
+            initialdir=initdir)
+        if not chosen:
+            return
+        cand, exe = offline_crack.normalize_game_dir(chosen)
+        if cand is None:
+            messagebox.showerror(
+                "路径无效",
+                "在所选目录下找不到 %s：\n%s\n\n请选择游戏安装根目录（Steam 库里 BalladsOfHongye 的目录），"
+                "不要选 bin64 子目录之外的文件夹。" % (GAME_EXE_REL, chosen))
+            return
+        self.config["game_path"] = cand
+        save_config(self.config, immediate=True)
+        self.config = load_config(use_cache=False)
+        log_success("[离线] 游戏目录已设置：%s" % cand)
+        messagebox.showinfo("已保存", "游戏目录已设置：\n%s" % cand)
+        self._rebuild_current_page()
 
     def _oc_draw_header(self):
         """画离线页共用顶部状态条，返回 status() 字典（查询失败返回 None）。"""
@@ -1949,9 +2184,24 @@ class TrainerApp:
         res = oc_launch()
         if res.get("ok"):
             log_success("[离线] 已启动游戏（CWD=bin64）")
+            # 启动后延时复查进程是否还活着：Popen 成功只代表拉起，不代表游戏没闪退
+            self.root.after(2000, self._oc_check_alive)
         else:
             log_error("[离线] 启动失败: %s" % res.get("msg"))
             messagebox.showerror("启动失败", res.get("msg", "未知错误"))
+        self._rebuild_current_page()
+
+    def _oc_check_alive(self):
+        """离线启动 2 秒后复查游戏进程是否存活；已退出则明确提示，而不是假装成功。"""
+        found, _ = find_game_process()
+        if not found:
+            log_warning("[离线] 游戏进程启动后已退出（疑似闪退）")
+            messagebox.showwarning(
+                "启动后退出",
+                "游戏进程在启动后很快退出了。\n"
+                "可先看游戏目录 logs\\core 下最新一份 core_*.log 末尾：\n"
+                "· 卡在物理/核心引擎初始化：多为显卡/物理环境或存档问题，与离线补丁无关；\n"
+                "· 出现「第三方验证过期」：lua 散文件没加载，回「安装/卸载」重装离线补丁。")
         self._rebuild_current_page()
 
     def _on_oc_kill(self):
@@ -1988,8 +2238,12 @@ class TrainerApp:
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
         self._btn(bf, "🔄 刷新存档列表", "normal", self._refresh_saves).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "📦 备份当前存档", "primary", self._backup_save).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🧹 清理旧备份", "danger", self._clean_backups).pack(side=tk.LEFT, padx=5)
+        btn_backup = self._btn(bf, "📦 备份当前存档", "primary", self._backup_save)
+        btn_backup.pack(side=tk.LEFT, padx=5)
+        btn_backup.config(state=tk.DISABLED, bg=COLORS["bg_card"], fg=COLORS["fg_muted"], cursor="arrow")
+        btn_clean = self._btn(bf, "🧹 清理旧备份", "danger", self._clean_backups)
+        btn_clean.pack(side=tk.LEFT, padx=5)
+        btn_clean.config(state=tk.DISABLED, bg=COLORS["bg_card"], fg=COLORS["fg_muted"], cursor="arrow")
         self._btn(bf, "📁 打开文件夹", "normal", self._open_save_dir).pack(side=tk.LEFT, padx=5)
         save_dir = self._get_save_dir()
         path_frame = tk.Frame(g, bg=COLORS["bg_card"])
@@ -2300,7 +2554,7 @@ class TrainerApp:
         log_info("=== 系统诊断报告 ===")
         for line in report.split("\n"):
             log_info(line)
-        messagebox.showinfo("诊断完成", "系统诊断已完成，结果请查看日志面板。")
+        self._show_report_dialog("系统诊断报告", report)
 
     def _export_diagnosis_report(self):
         """导出诊断报告到文件"""
@@ -2461,6 +2715,11 @@ return err
         log_success(f"窗口大小已设置: {w}x{h}")
 
     def _build_settings(self, func):
+        # 关于页：只显示关于信息，隐藏窗口大小 / 语言主题 / 预设方案等顶部区块
+        if func == 3:
+            self._build_about()
+            return
+
         # 窗口设置
         g = self._group("🪟 窗口设置")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
@@ -2491,7 +2750,7 @@ return err
 
         # 主题切换
         tk.Label(bf_lang, text="界面主题:", font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["fg"]).pack(side=tk.LEFT, padx=(0, 8))
-        self.theme_var = tk.StringVar(value="浅色")
+        self.theme_var = tk.StringVar(value=("深色" if _current_theme == "dark" else "浅色"))
         theme_options = ["浅色", "深色"]
         self.theme_menu = ttk.Combobox(bf_lang, textvariable=self.theme_var, values=theme_options,
                                        state="readonly", width=10, font=(FONT, 10))
@@ -2523,6 +2782,14 @@ return err
 
     def _build_hotkey_settings(self):
         g = self._group("⌨️ 全局热键列表")
+        if not hotkey_manager.HAS_KEYBOARD:
+            tk.Label(g, text="⚠️ 未检测到 keyboard 库，全局热键不可用（其余功能不受影响）。",
+                     font=(FONT, 11, "bold"), bg=COLORS["bg_card"], fg=COLORS["warning"],
+                     anchor="w", justify=tk.LEFT).pack(fill=tk.X, padx=16, pady=(4, 2))
+        elif not hotkey_manager.is_admin():
+            tk.Label(g, text="⚠️ 当前非管理员运行，全局热键可能注册失败；如需热键请以管理员身份启动。",
+                     font=(FONT, 10), bg=COLORS["bg_card"], fg=COLORS["warning"],
+                     anchor="w", justify=tk.LEFT).pack(fill=tk.X, padx=16, pady=(4, 2))
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
         self._btn(bf, "↩ 恢复默认热键", "primary", self._restore_hotkeys).pack(side=tk.LEFT, padx=5)
@@ -2692,32 +2959,44 @@ return err
         except Exception as e:
             log_error(f"卸载失败: {e}")
 
+    def _open_url(self, url):
+        try:
+            os.startfile(url)
+            log_info("已打开：" + url)
+        except Exception as e:
+            log_error("打开链接失败: %s" % e)
+
     def _build_about(self):
         g = self._group("ℹ️ 关于")
-        info = f"""平野孤鸿 全能修改器
-版本：{VERSION}
-游戏：平野孤鸿 (Ballads of Hongye)
-Steam AppID：{STEAM_APP_ID}
-
-技术栈：
-- Python + tkinter
-- C DLL (Inline Hook)
-- Lua 脚本执行
-
-功能模块：
-- 资源修改（8种资源+幸福度+知名度）
-- 创造模式（鸿业满级/全建筑/无限资源/无限制升级）
-- 高级工具（时间/天气/NPC/建造/城市/成就/天赋/灾害等）
-- 一键全开作弊
-- 存档管理（备份/恢复/清理）
-- 存档解析（离线只读查看时间/环境/资源）
-- 热键管理
-- MOD管理（散文件检测/安装/卸载）
-
-游戏路径：{self.config.get("game_path", DEFAULT_GAME_PATH)}
-"""
+        info = (f"平野孤鸿 全能修改器\n"
+                f"版本：{VERSION}\n"
+                f"游戏：平野孤鸿 (Ballads of Hongye)\n"
+                f"Steam AppID：{STEAM_APP_ID}\n\n"
+                f"技术栈：Python + tkinter / C DLL (Inline Hook) / Lua 脚本执行")
         tk.Label(g, text=info, font=(FONT, 11), bg=COLORS["bg_card"],
-                fg=COLORS["fg"], justify=tk.LEFT, anchor="w").pack(fill=tk.X, anchor=tk.W, padx=16, pady=16)
+                fg=COLORS["fg"], justify=tk.LEFT, anchor="w").pack(fill=tk.X, anchor=tk.W, padx=16, pady=(16, 8))
+
+        # 官网（可点击跳转）
+        row = tk.Frame(g, bg=COLORS["bg_card"])
+        row.pack(fill=tk.X, anchor=tk.W, padx=16, pady=2)
+        tk.Label(row, text="官网：", font=(FONT, 11), bg=COLORS["bg_card"],
+                fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
+        link = tk.Label(row, text=OFFICIAL_URL, font=(FONT, 11, "bold"), bg=COLORS["bg_card"],
+                        fg=COLORS["accent"], cursor="hand2", underline=1, anchor="w")
+        link.pack(side=tk.LEFT, padx=(4, 0))
+        link.bind("<Button-1>", lambda e: self._open_url(OFFICIAL_URL))
+
+        # 用户交流群（点击复制群号）
+        row2 = tk.Frame(g, bg=COLORS["bg_card"])
+        row2.pack(fill=tk.X, anchor=tk.W, padx=16, pady=(2, 16))
+        tk.Label(row2, text="用户群：", font=(FONT, 11), bg=COLORS["bg_card"],
+                fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT)
+        qq = tk.Label(row2, text=USER_GROUP, font=(FONT, 11, "bold"), bg=COLORS["bg_card"],
+                      fg=COLORS["accent"], cursor="hand2", anchor="w")
+        qq.pack(side=tk.LEFT, padx=(4, 0))
+        qq.bind("<Button-1>", lambda e: self._copy_text(USER_GROUP))
+        tk.Label(row2, text="（点击复制群号）", font=(FONT, 9), bg=COLORS["bg_card"],
+                fg=COLORS["fg_muted"], anchor="w").pack(side=tk.LEFT, padx=8)
 
     def _on_clear_log_file(self):
         if messagebox.askyesno("确认", "确定要清空日志文件吗？"):

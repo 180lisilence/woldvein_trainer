@@ -58,21 +58,37 @@ _SAY_MAX_LEN = 120
 
 # NPC 管理器解析 + 实体查找 + 位置读取（各脚本拼接复用）
 _LUA_NPC_CORE = r"""
-local function __resolve_npc()
+local function __resolve_city()
     local city = nil
     if g_CityManager and g_CityManager.GetActiveCity then
         local okc, c = pcall(function() return g_CityManager:GetActiveCity() end)
         if okc then city = c end
     end
     if not city and g_CityManager then city = g_CityManager.m_lActiveCity end
-    local mgr = city and city.m_lCityNpcMgr or nil
-    local src = "CityNpcMgr"
+    return city
+end
+
+local function __resolve_npc()
+    local city = __resolve_city()
+    local mgr = nil
+    local src = nil
+    if city then
+        mgr = city.m_lCityNpcMgr
+        if not mgr and city.GetNpcManager then
+            local okg, g = pcall(function() return city:GetNpcManager() end)
+            if okg then mgr = g end
+        end
+        if mgr then src = "CityNpcMgr" end
+    end
     if not mgr and g_LNPCManager then mgr, src = g_LNPCManager, "LNPCManager" end
     if not mgr and g_LSightSeeingNPCMgr then
         mgr, src = g_LSightSeeingNPCMgr, "SightSeeingNPCMgr"
     end
     if not mgr then
-        return nil, nil, nil, "[失败] 未找到可用 NPC 管理器（需先进入有活跃城市的存档）"
+        local diag = "g_CityManager=" .. type(g_CityManager)
+            .. " g_LNPCManager=" .. type(g_LNPCManager)
+            .. " g_LSightSeeingNPCMgr=" .. type(g_LSightSeeingNPCMgr)
+        return nil, nil, nil, "[失败] 未找到可用 NPC 管理器（需先进入有活跃城市的存档） " .. diag
     end
     local tbl = mgr.m_tbAllNpcs or mgr.tabNpcs or mgr.npcs or mgr.tbRoles
     return mgr, tbl, src, nil
@@ -99,16 +115,6 @@ local function __npc_pos(npc)
         if ok and x ~= nil then return x, y, z end
     end
     return nil
-end
-
-local function __resolve_city()
-    local city = nil
-    if g_CityManager and g_CityManager.GetActiveCity then
-        local okc, c = pcall(function() return g_CityManager:GetActiveCity() end)
-        if okc then city = c end
-    end
-    if not city and g_CityManager then city = g_CityManager.m_lActiveCity end
-    return city
 end
 
 local function __npc_brief(npc)

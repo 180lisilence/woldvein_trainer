@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.4",
-  "versionCode": 5,
-  "asset": "woldvein_trainer0.5.4.zip",
-  "size": 16700775,
-  "md5": "b3a137f13e3c39f9b018e18e9093c351",
-  "sha256": "1ee342a023ec92310ab21c2960a680a26cb600121799dee4cf3cf21637ef4354",
-  "updatedAt": "2026-12-07",
-  "notes": "v0.5.4：新增免税挂钩开关（与自动纳税互斥，清零税率税额、不扣款不弹纳税清单，可恢复原版计税）；预留本地 Ollama 模型决策后端骨架（建议模式，局面观测→动作白名单校验→决策建议，暂未接入界面）；全量回归 297 项通过。"
+  "versionName": "0.5.5.002",
+  "versionCode": 6,
+  "asset": "woldvein_trainer0.5.5.002.zip",
+  "size": 16884817,
+  "md5": "313cf9aee5b1e19ca7e602e92929d9e2",
+  "sha256": "65eb80651507aac021f0b62996adf833769e806aff76368b641e26f7beb64db2",
+  "updatedAt": "2026-12-19",
+  "notes": "v0.5.5.002：深浅主题切换优化——启动时按持久化主题预置，避免先白后深闪屏；刷色改用预构建成对色值表，整树遍历收尾一次批量提交；ttk 原生控件（下拉/滚动条/输入框/按钮/框架）随主题同步；切换走平滑颜色过渡。内含 0.5.5 系列：离线路径选择按钮、界面可点击条目置灰与页面精简。"
 }

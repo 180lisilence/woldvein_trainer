@@ -65,6 +65,10 @@ def _candidate_paths():
     # 内嵌布局（打包时 datas 打进 _MEIPASS 的 vendor/）
     paths.append(os.path.join(trainer_root, "vendor", INJECTOR_DIR_NAME))
 
+    # 源码直跑：本地 dist 归集布局 dist/injector/<name> 与 dist/<name>
+    paths.append(os.path.join(trainer_root, "dist", "injector", INJECTOR_DIR_NAME))
+    paths.append(os.path.join(trainer_root, "dist", INJECTOR_DIR_NAME))
+
     # ---- 以下为打包场景补充 ----
     # exe 所在目录（dist）及其逐级向上：找 trainers/injector/<name> 与 injector/<name>
     frozen = getattr(sys, "frozen", False)

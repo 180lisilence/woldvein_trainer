@@ -20,14 +20,21 @@ from .logger import log_error, log_warning
 from .constants import LUA_TIMEOUT
 from .injector_client import get_client
 from .lua_result import parse_lua_result, LUA_TABLE_JSON_SERIALIZER
+from .lua_lib import LUA_TRAINER_LIB
 
 DEFAULT_EXPECT = ("[成功]", "[失败]", "[错误]", "[提示]", "[警告]")
 
+# 辅助库前置片段：去掉末尾 `return 1`（否则会截断后面的业务脚本）。
+# 函数定义幂等，每次执行都拼上，游戏环境重载后也能自愈。
+_LIB_PREFIX = "\n".join(
+    ln for ln in LUA_TRAINER_LIB.splitlines() if ln.strip() != "return 1"
+) + "\n"
+
 
 def execute_lua(code, timeout=LUA_TIMEOUT):
-    """把一段 Lua 投递到游戏主线程执行。"""
+    """把一段 Lua 投递到游戏主线程执行（前置辅助库）。"""
     try:
-        return get_client().execute(code, timeout)
+        return get_client().execute(_LIB_PREFIX + code, timeout)
     except RuntimeError as e:
         # 注入器没找到 / 版本不匹配：一次性说清楚，不要吞掉
         log_error(f"注入器不可用: {e}")
@@ -91,20 +98,40 @@ def execute_lua_retry(code, timeout=LUA_TIMEOUT, attempts=3, tag="", expect=None
 
 LUA_ADD_RESOURCE = r"""
 local ok, err = pcall(function()
-    if not g_camp or not g_camp.m_tbSource then return false end
-    local id = %d
-    local amt = %d
-    local cur = g_camp.m_tbSource[id] or 0
-    g_camp.m_tbSource[id] = cur + amt
-    return true
+    if not g_camp then return "g_camp 不存在" end
+    local id, amt = %d, %d
+    local function cur()
+        if g_camp.GetSourceValue then return g_camp:GetSourceValue(id) or 0 end
+        return g_camp.m_tbSource[id] or 0
+    end
+    local before = cur()
+    if g_camp.ModifySourceValue then
+        -- 走原生方法：内部同步 PostManager + 发 S2UI_OnUpdateBaseBlockSources + OnResourceChange
+        g_camp:ModifySourceValue(id, amt, true, false, true)
+    else
+        g_camp.m_tbSource[id] = before + amt
+        pcall(function() g_LPostManager:ModifyCampRes(id, g_camp.m_tbSource[id] or 0) end)
+        pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateBaseBlockSources, g_camp.nId) end)
+    end
+    local after = cur()
+    return tostring(before) .. "->" .. tostring(after)
 end)
-return ok and err or false
+if not ok then return "[错误] " .. tostring(err) end
+return err
 """
 
 LUA_SET_RESOURCE = r"""
 local ok, err = pcall(function()
-    if not g_camp or not g_camp.m_tbSource then return false end
-    g_camp.m_tbSource[%d] = %d
+    if not g_camp then return false end
+    local id, val = %d, %d
+    if g_camp.ModifySourceValue and val ~= 0 then
+        g_camp:ModifySourceValue(id, val, false, false, true)
+    else
+        -- val=0 会被原生方法的 not value 拦截，直写后手动同步
+        g_camp.m_tbSource[id] = val
+        pcall(function() g_LPostManager:ModifyCampRes(id, val) end)
+        pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateBaseBlockSources, g_camp.nId) end)
+    end
     return true
 end)
 return ok and err or false
@@ -115,6 +142,7 @@ local ok, err = pcall(function()
     if not g_camp then return false end
     g_camp.m_nHappinessScore = 999
     g_camp.m_nHappinessLevel = 4
+    pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateHappiness, g_camp.nId) end)
     return true
 end)
 return ok and err or false
@@ -125,12 +153,18 @@ local ok, err = pcall(function()
     local rep = g_LReputationMgr
     if not rep then return "未找到 g_LReputationMgr（请先进入游戏场景）" end
     local delta = %d
+    -- 解除 reputationLock，避免 ChangeReputation/Base 被锁拦截
+    pcall(function() rep.reputationLock = false end)
     local before = 0
     pcall(function() if rep.GetReputation then before = rep:GetReputation() end end)
-    pcall(function() if rep.ChangeReputation then rep:ChangeReputation(delta) end end)
-    pcall(function() if rep.ChangeReputationBase then rep:ChangeReputationBase(delta) end end)
+    if rep.SetReputation then
+        pcall(function() rep:SetReputation(before + delta) end)
+    elseif rep.ChangeReputation then
+        pcall(function() rep:ChangeReputation(delta) end)
+    end
     local after = before
     pcall(function() if rep.GetReputation then after = rep:GetReputation() end end)
+    pcall(function() g_LHBUIProvider:EmitTo("LBlockProvider", g_LHBUIEvents.S2UI_OnUpdateReputation) end)
     return "知名度 +" .. tostring(delta) .. "（" .. tostring(before) .. " -> " .. tostring(after) .. "）"
 end)
 if not ok then return "[错误] " .. tostring(err) end
@@ -737,6 +771,14 @@ local ok, err = pcall(function()
         status.food = g_camp.m_tbSource[5] or 0
         status.water = g_camp.m_tbSource[6] or 0
         status.population = g_camp.m_tbSource[7] or 0
+        -- 真实总人口优先走 getter（普通+匠人+学者+流民+临时），取不到再用 id7
+        pcall(function()
+            if g_camp.GetDemilitarizedPopulation then
+                status.population = g_camp:GetDemilitarizedPopulation()
+            elseif g_camp.GetConditionPopulation then
+                status.population = g_camp:GetConditionPopulation()
+            end
+        end)
         status.salt = g_camp.m_tbSource[19] or 0
         status.wine = g_camp.m_tbSource[20] or 0
         status.essence = g_camp.m_tbSource[25] or 0
