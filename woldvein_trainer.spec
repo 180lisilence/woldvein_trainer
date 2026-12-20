@@ -62,6 +62,7 @@ a = Analysis(
         'src.process_handle_cache',
         'src.overlay_controller',
         'src.notify_bus',
+        'src.notify_overlay',
         'src.aob_scanner',
         'src.auto_updater',
         'src.address_validator',

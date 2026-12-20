@@ -80,6 +80,7 @@ from src.offline_crack import (
     launch as oc_launch, kill_game as oc_kill, last_login as oc_last_login,
     self_check as oc_self_check, payload_ready as oc_payload_ready,
 )
+from src.notify_overlay import NotifyOverlay
 
 # ============================================================
 # 配色（微信风格）
@@ -184,6 +185,7 @@ class TrainerApp:
         self.dll_injected = False
         self.creative_vars = {}
         self.resource_entries = {}
+        self._notify_overlay = None
 
         init_log()
         set_log_callback(self._on_log_message)
@@ -1365,13 +1367,13 @@ class TrainerApp:
         af = tk.Frame(self.content_inner, bg=COLORS["bg"])
         af.pack(fill=tk.X, padx=20, pady=12)
         self._btn(af, "开启创造模式", "primary", self._on_enable_creative).pack(side=tk.LEFT, padx=5)
-        self._btn(af, "关闭创造模式", "danger", lambda: self._run_async_report(disable_creative_mode, "创造模式已关闭", ok_title="关闭成功", fail_title="关闭失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(af, "关闭创造模式", "danger", lambda: self._run_async_notify(disable_creative_mode, "关闭创造模式") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(af, "诊断解锁状态", "normal", lambda: self._run_async_report(diagnose_unlock_status, "建筑解锁状态诊断") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _on_enable_creative(self):
         if not self._check_dll(): return
         set_creative_options({k: bool(v.get()) for k, v in self.creative_vars.items()})
-        self._run_async_report(enable_creative_mode, "创造模式已开启", ok_title="开启成功", fail_title="开启失败")
+        self._run_async_notify(enable_creative_mode, "开启创造模式")
 
     # ===== 高级工具页 =====
     def _build_tools(self, func):
@@ -1423,13 +1425,13 @@ class TrainerApp:
         g = self._group("🌤️ 天气控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "☀️ 固定晴天", "primary", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "sunny", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "☁️ 固定阴天", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "cloudy", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🌧️ 固定雨天", "primary", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "rain", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "❄️ 固定小雪", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "天气已固定", "snow", ok_title="固定成功", fail_title="固定失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "☀️ 固定晴天", "primary", lambda: self._run_async_notify(cheat_tools.set_weather, "天气固定为晴天", "sunny") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "☁️ 固定阴天", "normal", lambda: self._run_async_notify(cheat_tools.set_weather, "天气固定为阴天", "cloudy") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🌧️ 固定雨天", "primary", lambda: self._run_async_notify(cheat_tools.set_weather, "天气固定为雨天", "rain") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "❄️ 固定小雪", "normal", lambda: self._run_async_notify(cheat_tools.set_weather, "天气固定为小雪", "snow") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         bf2 = tk.Frame(g, bg=COLORS["bg_card"])
         bf2.pack(fill=tk.X, padx=16, pady=(0, 12))
-        self._btn(bf2, "🔄 恢复天气", "normal", lambda: self._run_async_report(cheat_tools.set_weather, "已恢复随机天气", "off", ok_title="恢复成功", fail_title="恢复失败") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🔄 恢复天气", "normal", lambda: self._run_async_notify(cheat_tools.set_weather, "已恢复随机天气", "off") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "🔍 天气诊断", "normal", lambda: self._run_async_report(cheat_tools.get_weather_info, "天气状态") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_npc_tools(self):
@@ -1579,9 +1581,9 @@ class TrainerApp:
         sid = self._choose_npc_id()
         if not sid:
             return
-        text = simpledialog.askstring("NPC喊话", "请输入 NPC 要说的文字（头顶气泡，一次性）：", parent=self.root)
+        text = simpledialog.askstring("NPC喊话", "请输入 NPC 要说的文字（头顶气泡，一次性，约 5 秒自动消失）：", parent=self.root)
         if text is not None and text.strip():
-            self._run_async(npc_controller.say_npc_chat, sid, text.strip())
+            self._run_async_notify(npc_controller.say_npc_chat, "NPC 喊话", sid, text.strip())
 
     def _npc_focus_camera(self):
         sid = self._choose_npc_id()
@@ -2754,23 +2756,20 @@ return err
         log_success(f"窗口大小已设置: {w}x{h}")
 
     def _build_gui(self, func):
-        # 游戏内部 GUI：游戏内 Overlay 总开关，接现有 overlay_controller 通道
-        from src.overlay_controller import get_overlay_controller
-        controller = get_overlay_controller()
+        # 游戏内部 GUI：外置置顶横幅通知栏（不注入游戏进程）
+        from src.notify_bus import get_notify_bus
+        self._notify_bus = get_notify_bus()
 
         g = self._group("🖥️ 游戏内部")
-        tk.Label(g, text="控制游戏内叠加界面（Overlay）的开启与关闭。\n"
-                         "开启后向游戏进程注入 Overlay DLL 并显示界面；关闭仅隐藏界面。",
+        tk.Label(g, text="操作结果以顶部横幅形式飘在游戏窗口上方：成功 / 失败 / 提示三色堆叠，"
+                         "几秒后自动消失。\n横幅为外置置顶窗，不向游戏进程注入 DLL；关闭后动作照常执行，只是不再弹通知。",
                  font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["fg_muted"],
                  justify=tk.LEFT, anchor="w", wraplength=520).pack(fill=tk.X, padx=16, pady=(8, 4))
 
         row = tk.Frame(g, bg=COLORS["bg_card"])
         row.pack(fill=tk.X, padx=16, pady=10)
-        self.gui_var = tk.IntVar(value=1 if controller.is_visible() else 0)
-        from src.notify_bus import get_notify_bus
-        self._notify_bus = get_notify_bus()
-        self._notify_bus.set_enabled(self.gui_var.get() == 1)
-        tk.Checkbutton(row, text="启用游戏内 GUI", variable=self.gui_var,
+        self.gui_var = tk.IntVar(value=1 if self._notify_bus.is_enabled() else 0)
+        tk.Checkbutton(row, text="启用游戏内通知横幅", variable=self.gui_var,
                        font=(FONT, 12, "bold"), bg=COLORS["bg_card"], fg=COLORS["fg"],
                        activebackground=COLORS["bg_card"], selectcolor=COLORS["bg_card"],
                        command=self._on_gui_toggle).pack(side=tk.LEFT)
@@ -2780,68 +2779,38 @@ return err
         self.gui_status_lbl = tk.Label(status_row, text="", font=(FONT, 11),
                                       bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w")
         self.gui_status_lbl.pack(fill=tk.X)
-        self._refresh_gui_status(controller)
+        self._refresh_gui_status()
 
-        info_row = tk.Frame(g, bg=COLORS["bg_card"])
-        info_row.pack(fill=tk.X, padx=16, pady=(0, 8))
-        dll_path = controller.get_dll_path()
-        avail = controller.is_dll_available()
-        tk.Label(info_row, text=("Overlay DLL 已就绪" if avail else f"Overlay DLL 未就绪：{dll_path}"),
-                 font=(FONT, 10), bg=COLORS["bg_card"],
-                 fg=COLORS["success"] if avail else COLORS["warning"], anchor="w",
-                 wraplength=520).pack(fill=tk.X)
+    def _ensure_overlay(self):
+        """懒创建外置横幅窗控制器（主线程调用）。"""
+        if self._notify_overlay is None:
+            self._notify_overlay = NotifyOverlay(self.root, GAME_EXE_NAME)
+        return self._notify_overlay
 
     def _refresh_gui_status(self, controller=None):
-        if controller is None:
-            from src.overlay_controller import get_overlay_controller
-            controller = get_overlay_controller()
-        if not controller.is_visible():
-            text, color = "未开启", COLORS["fg_muted"]
-        elif controller.is_connected():
-            text, color = "已开启 · 界面已连接", COLORS["success"]
+        from src.notify_bus import get_notify_bus
+        enabled = get_notify_bus().is_enabled()
+        if enabled:
+            text, color = "已开启 · 横幅通知中", COLORS["success"]
         else:
-            text, color = "已开启 · 等待界面连接", COLORS["warning"]
+            text, color = "未开启", COLORS["fg_muted"]
         if hasattr(self, "gui_status_lbl") and self.gui_status_lbl.winfo_exists():
             self.gui_status_lbl.config(text=text, fg=color)
 
     def _on_gui_toggle(self):
-        from src.overlay_controller import get_overlay_controller
         from src.notify_bus import get_notify_bus
-        controller = get_overlay_controller()
         bus = get_notify_bus()
         self._notify_bus = bus
         want = self.gui_var.get() == 1
         if want:
-            if not self.game_pid:
-                messagebox.showwarning("未检测到游戏", "请先启动游戏，再开启游戏内 GUI。", parent=self.root)
-                self.gui_var.set(0)
-                return
-            if not controller.is_dll_available():
-                messagebox.showwarning("Overlay DLL 未就绪",
-                                      f"未找到 Overlay DLL：\n{controller.get_dll_path()}\n\n"
-                                      "请先编译 overlay.c 并把产物放到 dist 目录。", parent=self.root)
-                self.gui_var.set(0)
-                return
-
-            def worker():
-                ok, msg = controller.inject(self.game_pid)
-
-                def done():
-                    if ok:
-                        controller.show()
-                        bus.set_enabled(True)
-                        self.gui_var.set(1)
-                        self._refresh_gui_status(controller)
-                    else:
-                        self.gui_var.set(0)
-                        self._refresh_gui_status(controller)
-                        messagebox.showerror("开启失败", str(msg or "注入 Overlay DLL 失败"), parent=self.root)
-                self.root.after(0, done)
-            threading.Thread(target=worker, daemon=True).start()
+            bus.set_enabled(True)
+            self._ensure_overlay().start()
+            self.gui_var.set(1)
         else:
-            controller.hide()
+            if self._notify_overlay is not None:
+                self._notify_overlay.stop()
             bus.set_enabled(False)
-            self._refresh_gui_status(controller)
+        self._refresh_gui_status()
 
     def _build_settings(self, func):
         # 关于页：只显示关于信息，隐藏窗口大小 / 语言主题 / 预设方案等顶部区块
@@ -3168,6 +3137,13 @@ return err
 def main():
     root = tk.Tk()
     app = TrainerApp(root)
+
+    def _on_close():
+        if getattr(app, "_notify_overlay", None) is not None:
+            app._notify_overlay.stop()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", _on_close)
     root.mainloop()
 
 
