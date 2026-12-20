@@ -5,9 +5,9 @@
   "versionName": "0.5.5.006",
   "versionCode": 10,
   "asset": "woldvein_trainer0.5.5.006.zip",
-  "size": 16934364,
-  "md5": "9777d37ee4f032d7a7b2fbb01c6037f3",
-  "sha256": "7b4a62c987e83d015c848251ebf8d86697128f30ac99bda459daccea8d3d6213",
+  "size": 16934450,
+  "md5": "9b7e892d4ed1cb55b4aa92ea3117e635",
+  "sha256": "86e20a6080bd04913177f8cd2ff75041cc0600758dafcaea2458dcf50bedb1fe",
   "updatedAt": "2026-12-20",
   "notes": "v0.5.5.006：灾害/节日/税收/免税等操作接入游戏内通知气泡，未注入 DLL 操作弹明确提示；NPC 探查结果缓存复用、下拉可选；动态卡片滚轮绑定补齐；离线启动后台监控存活时长并读 core 日志末尾关键行。"
 }
