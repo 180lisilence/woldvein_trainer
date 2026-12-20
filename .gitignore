@@ -9,6 +9,7 @@ __pycache__/
 dist/
 dist_final/
 build/
+runtime/tcltk/
 *.spec.bak
 
 # 二进制产物

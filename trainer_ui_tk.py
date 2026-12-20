@@ -81,6 +81,7 @@ from src.offline_crack import (
     self_check as oc_self_check, payload_ready as oc_payload_ready,
 )
 from src.notify_overlay import NotifyOverlay
+from src.notify_game import GameNoticePusher
 
 # ============================================================
 # 配色（微信风格）
@@ -186,6 +187,7 @@ class TrainerApp:
         self.creative_vars = {}
         self.resource_entries = {}
         self._notify_overlay = None
+        self._notice_pusher = None
 
         init_log()
         set_log_callback(self._on_log_message)
@@ -2761,8 +2763,9 @@ return err
         self._notify_bus = get_notify_bus()
 
         g = self._group("🖥️ 游戏内部")
-        tk.Label(g, text="操作结果以顶部横幅形式飘在游戏窗口上方：成功 / 失败 / 提示三色堆叠，"
-                         "几秒后自动消失。\n横幅为外置置顶窗，不向游戏进程注入 DLL；关闭后动作照常执行，只是不再弹通知。",
+        tk.Label(g, text="操作结果直接推到游戏画面内：成功 / 失败 / 提示三色前缀，跟随角色的"
+                         "头顶气泡几秒后自动消失。\n通知经注入通道投进游戏进程，不再弹出修改器自己的外置窗；"
+                         "关闭后动作照常执行，只是不再弹通知。",
                  font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["fg_muted"],
                  justify=tk.LEFT, anchor="w", wraplength=520).pack(fill=tk.X, padx=16, pady=(8, 4))
 
@@ -2781,17 +2784,17 @@ return err
         self.gui_status_lbl.pack(fill=tk.X)
         self._refresh_gui_status()
 
-    def _ensure_overlay(self):
-        """懒创建外置横幅窗控制器（主线程调用）。"""
-        if self._notify_overlay is None:
-            self._notify_overlay = NotifyOverlay(self.root, GAME_EXE_NAME)
-        return self._notify_overlay
+    def _ensure_pusher(self):
+        """懒创建游戏内通知推送器（主线程调用）。"""
+        if self._notice_pusher is None:
+            self._notice_pusher = GameNoticePusher(channel="bubble")
+        return self._notice_pusher
 
     def _refresh_gui_status(self, controller=None):
         from src.notify_bus import get_notify_bus
         enabled = get_notify_bus().is_enabled()
         if enabled:
-            text, color = "已开启 · 横幅通知中", COLORS["success"]
+            text, color = "已开启 · 游戏内通知中", COLORS["success"]
         else:
             text, color = "未开启", COLORS["fg_muted"]
         if hasattr(self, "gui_status_lbl") and self.gui_status_lbl.winfo_exists():
@@ -2804,11 +2807,11 @@ return err
         want = self.gui_var.get() == 1
         if want:
             bus.set_enabled(True)
-            self._ensure_overlay().start()
+            self._ensure_pusher().start()
             self.gui_var.set(1)
         else:
-            if self._notify_overlay is not None:
-                self._notify_overlay.stop()
+            if self._notice_pusher is not None:
+                self._notice_pusher.stop()
             bus.set_enabled(False)
         self._refresh_gui_status()
 
@@ -3139,6 +3142,8 @@ def main():
     app = TrainerApp(root)
 
     def _on_close():
+        if getattr(app, "_notice_pusher", None) is not None:
+            app._notice_pusher.stop()
         if getattr(app, "_notify_overlay", None) is not None:
             app._notify_overlay.stop()
         root.destroy()

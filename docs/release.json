@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.5.004",
-  "versionCode": 8,
-  "asset": "woldvein_trainer0.5.5.004.zip",
-  "size": 16924534,
-  "md5": "1d05c4cae0ff8950aac3ab805f89c991",
-  "sha256": "eb499eb8a54c295d6f993d6ae1ca64d641d696371fd70c1c074862b3ba300f9f",
+  "versionName": "0.5.5.005",
+  "versionCode": 9,
+  "asset": "woldvein_trainer0.5.5.005.zip",
+  "size": 16930379,
+  "md5": "a03311ccda94f46f4d15d26219c5dcd1",
+  "sha256": "e87e4e08c9b9c3577f72099fbfe52e9d7afacd03f5b3496031dc72a3030cb36d",
   "updatedAt": "2026-12-20",
-  "notes": "v0.5.5.004：游戏内通知横幅落地为外置置顶窗（成功/失败/提示三色堆叠、自动消失），不注入游戏进程；时间 8x、天气固定/恢复、创造模式开/关、NPC 头顶气泡喊话结果均推送横幅；NPC 气泡一次性约 5 秒自动消失。启动页忠告标语封装在游戏打包资源内，运行时改写通道待定位。"
+  "notes": "v0.5.5.005：操作结果通知改为游戏画面内头顶气泡（本地玩家优先、城市 NPC 回退），成功/失败/提示带 ✓/✗/! 前缀，跟随角色约 5 秒自动消失；后台轮询通知总线逐条投递，不再弹出修改器外置置顶窗；顶部 ImGui 横幅帧回调作为备选保留。"
 }

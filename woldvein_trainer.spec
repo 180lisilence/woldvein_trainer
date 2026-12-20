@@ -14,6 +14,7 @@ _datas = [
     ('locales', 'locales'),
     ('presets', 'presets'),
     ('config.json', '.'),
+    # Tcl/Tk 脚本库内嵌在 tcl90/tcl9tk90 共享库 zipfs 内，与已发版 004 包一致，无需额外收集。
 ]
 _dll_src = os.path.join(PROJECT_DIR, 'dist', 'woldvein_trainer.dll')
 if os.path.isfile(_dll_src):
@@ -63,6 +64,7 @@ a = Analysis(
         'src.overlay_controller',
         'src.notify_bus',
         'src.notify_overlay',
+        'src.notify_game',
         'src.aob_scanner',
         'src.auto_updater',
         'src.address_validator',
@@ -129,6 +131,7 @@ exe = EXE(
     # UPX 压缩常被杀软误报、且每次启动还要解压，这里关闭
     upx=False,
     upx_exclude=[],
+    # 默认解压到系统 TEMP（与已发版 004 包一致）；本机 TEMP/SD/SA 经旧包实测正常。
     runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
