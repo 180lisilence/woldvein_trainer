@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.5.005",
-  "versionCode": 9,
-  "asset": "woldvein_trainer0.5.5.005.zip",
-  "size": 16930379,
-  "md5": "a03311ccda94f46f4d15d26219c5dcd1",
-  "sha256": "e87e4e08c9b9c3577f72099fbfe52e9d7afacd03f5b3496031dc72a3030cb36d",
+  "versionName": "0.5.5.006",
+  "versionCode": 10,
+  "asset": "woldvein_trainer0.5.5.006.zip",
+  "size": 16934364,
+  "md5": "9777d37ee4f032d7a7b2fbb01c6037f3",
+  "sha256": "7b4a62c987e83d015c848251ebf8d86697128f30ac99bda459daccea8d3d6213",
   "updatedAt": "2026-12-20",
-  "notes": "v0.5.5.005：操作结果通知改为游戏画面内头顶气泡（本地玩家优先、城市 NPC 回退），成功/失败/提示带 ✓/✗/! 前缀，跟随角色约 5 秒自动消失；后台轮询通知总线逐条投递，不再弹出修改器外置置顶窗；顶部 ImGui 横幅帧回调作为备选保留。"
+  "notes": "v0.5.5.006：灾害/节日/税收/免税等操作接入游戏内通知气泡，未注入 DLL 操作弹明确提示；NPC 探查结果缓存复用、下拉可选；动态卡片滚轮绑定补齐；离线启动后台监控存活时长并读 core 日志末尾关键行。"
 }

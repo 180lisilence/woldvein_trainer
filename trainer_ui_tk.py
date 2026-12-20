@@ -188,6 +188,7 @@ class TrainerApp:
         self.resource_entries = {}
         self._notify_overlay = None
         self._notice_pusher = None
+        self._npc_cache = []
 
         init_log()
         set_log_callback(self._on_log_message)
@@ -264,6 +265,10 @@ class TrainerApp:
     def _check_dll(self):
         if not self.dll_injected:
             log_warning("DLL未注入，请先注入DLL")
+            try:
+                messagebox.showwarning("未注入", "请先注入 DLL 到游戏进程后再操作。", parent=self.root)
+            except Exception:
+                pass
             return False
         return True
 
@@ -276,8 +281,11 @@ class TrainerApp:
             pass
 
     def _bind_mousewheel(self, widget, canvas):
-        """为控件绑定鼠标滚轮事件"""
-        widget.bind("<MouseWheel>", lambda e: self._on_mousewheel(e, canvas))
+        """为控件及其全部后代递归绑定鼠标滚轮事件。"""
+        try:
+            widget.bind("<MouseWheel>", lambda e: self._on_mousewheel(e, canvas))
+        except Exception:
+            pass
         # 递归绑定所有子控件
         for child in widget.winfo_children():
             self._bind_mousewheel(child, canvas)
@@ -741,6 +749,8 @@ class TrainerApp:
         for i, (icon, name, desc, dot) in enumerate(items):
             self._create_func_item(i, icon, name, desc, dot,
                                    disabled=(index, i) in self.disabled_items)
+        self.list_inner.update_idletasks()
+        self._bind_mousewheel(self.list_inner, self.list_canvas)
         if items:
             first_ok = next((i for i in range(len(items))
                              if (index, i) not in self.disabled_items), None)
@@ -939,6 +949,7 @@ class TrainerApp:
         elif nav == 7: self._build_offline_tools(func)
         elif nav == 8: self._build_gui(func)
         elif nav == 9: self._build_settings(func)
+        self.content_inner.update_idletasks()
         self._bind_mousewheel(self.content_inner, self.content_canvas)
 
     def _build_home(self):
@@ -1440,7 +1451,7 @@ class TrainerApp:
         g = self._group("👤 NPC/谋士管理")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "🔍 探查NPC", "normal", lambda: self._run_async_report(advanced_tools.get_npc_list, "NPC 列表") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔍 探查NPC", "normal", lambda: self._on_probe_npcs() if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "⬆️ 谋士升满级", "primary", lambda: self._run_async(advanced_tools.max_all_advisors) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "🔍 探查谋士", "normal", lambda: self._run_async_report(advanced_tools.probe_advisors, "谋士列表") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf, "👥 人口满员", "primary", lambda: self._run_async_report(world_tools.full_population_all, "人口满员结果") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
@@ -1461,6 +1472,36 @@ class TrainerApp:
         self._btn(bf2, "🗑 销毁NPC", "danger", self._npc_destroy).pack(side=tk.LEFT, padx=5)
 
     # ----- v0.5.1 NPC 受控操作交互 -----
+
+    def _on_probe_npcs(self):
+        """探查当前城市 NPC：解析结果缓存到 _npc_cache，供选择弹窗复用。"""
+        def worker():
+            ok, text = True, ""
+            try:
+                ret = advanced_tools.get_npc_list()
+                if isinstance(ret, tuple) and len(ret) >= 1:
+                    ok = bool(ret[0])
+                    text = ret[1] if len(ret) >= 2 else ""
+                elif isinstance(ret, str):
+                    text = ret
+                else:
+                    ok, text = bool(ret), ""
+            except Exception as e:
+                ok, text = False, f"执行异常: {e}"
+
+            def done():
+                if ok:
+                    self._npc_cache = npc_controller.parse_npc_list(text)
+                    if text:
+                        self._show_report_dialog("NPC 列表", text)
+                    else:
+                        messagebox.showinfo("操作完成", "未查询到 NPC", parent=self.root)
+                else:
+                    self._npc_cache = []
+                    messagebox.showerror("操作失败", text or "NPC 探查失败", parent=self.root)
+            self.root.after(0, done)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _choose_npc_id(self):
         """下拉选择当前城市 NPC；下拉项来自实时探查列表，也可手填 ID 兜底。"""
@@ -1500,21 +1541,25 @@ class TrainerApp:
         tk.Button(btns, text="确定", command=_finish_pick).pack(side=tk.LEFT, padx=6)
         tk.Button(btns, text="取消", command=dlg.destroy).pack(side=tk.LEFT, padx=6)
 
+        def _populate():
+            if not dlg.winfo_exists():
+                return
+            if items:
+                combo["values"] = [it["label"] for it in items]
+                combo.set(items[0]["label"])
+                status.config(text=f"共 {len(items)} 个 NPC，可下拉选择")
+            else:
+                status.config(text="未解析到 NPC，可直接在上方输入 ID")
+
         def _load():
+            cached = list(self._npc_cache)
+            if cached:
+                items.extend(cached)
+                self.root.after(0, _populate)
+                return
             ok, res = npc_controller.list_npcs()
-
-            def _populate():
-                if not dlg.winfo_exists():
-                    return
-                if ok and isinstance(res, str):
-                    items.extend(npc_controller.parse_npc_list(res))
-                if items:
-                    combo["values"] = [it["label"] for it in items]
-                    combo.set(items[0]["label"])
-                    status.config(text=f"共 {len(items)} 个 NPC，可下拉选择")
-                else:
-                    status.config(text="未解析到 NPC，可直接在上方输入 ID")
-
+            if ok and isinstance(res, str):
+                items.extend(npc_controller.parse_npc_list(res))
             self.root.after(0, _populate)
 
         threading.Thread(target=_load, daemon=True).start()
@@ -1649,21 +1694,21 @@ class TrainerApp:
         g = self._group("🌪️ 灾害控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "🌊 清除地震", "normal", lambda: self._run_async(cheat_tools.clear_all_earthquakes) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "✅ 关闭全部灾害", "primary", lambda: self._confirm_dangerous("关闭全部灾害", "确定要关闭所有自然灾害和人为灾害吗？", lambda: self._run_async(cheat_tools.close_all_disasters)) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🚫 禁用灾害触发", "primary", lambda: self._run_async(cheat_tools.disable_disaster_triggers) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🌪️ 清除自然灾害", "normal", lambda: self._run_async(world_tools.clear_natural_disaster) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🔥 清除人为灾害", "normal", lambda: self._run_async(world_tools.clear_manmade_disaster) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🌊 清除地震", "normal", lambda: self._run_async_notify(cheat_tools.clear_all_earthquakes, "清除地震") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "✅ 关闭全部灾害", "primary", lambda: self._confirm_dangerous("关闭全部灾害", "确定要关闭所有自然灾害和人为灾害吗？", lambda: self._run_async_notify(cheat_tools.close_all_disasters, "关闭全部灾害")) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🚫 禁用灾害触发", "primary", lambda: self._run_async_notify(cheat_tools.disable_disaster_triggers, "禁用灾害触发") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🌪️ 清除自然灾害", "normal", lambda: self._run_async_notify(world_tools.clear_natural_disaster, "清除自然灾害") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🔥 清除人为灾害", "normal", lambda: self._run_async_notify(world_tools.clear_manmade_disaster, "清除人为灾害") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_festival_tools(self):
         g = self._group("🎆 节日控制")
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
-        self._btn(bf, "⏸ 暂停节日", "normal", lambda: self._run_async(cheat_tools.pause_festival) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🎆 关闭烟花", "normal", lambda: self._run_async(cheat_tools.close_fireworks) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "📢 清除节日广告", "normal", lambda: self._run_async(cheat_tools.clear_all_festival_ads) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "🌸 固定季节", "normal", lambda: self._run_async(cheat_tools.fix_season, True) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf, "⏭ 跳过时间事件", "normal", lambda: self._run_async(cheat_tools.skip_time_events, True) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "⏸ 暂停节日", "normal", lambda: self._run_async_notify(cheat_tools.pause_festival, "暂停节日") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🎆 关闭烟花", "normal", lambda: self._run_async_notify(cheat_tools.close_fireworks, "关闭烟花") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "📢 清除节日广告", "normal", lambda: self._run_async_notify(cheat_tools.clear_all_festival_ads, "清除节日广告") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "🌸 固定季节", "normal", lambda: self._run_async_notify(cheat_tools.fix_season, "固定季节", True) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf, "⏭ 跳过时间事件", "normal", lambda: self._run_async_notify(cheat_tools.skip_time_events, "跳过时间事件", True) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_core_tools(self):
         g = self._group("💎 核心数值直接设置")
@@ -1684,9 +1729,9 @@ class TrainerApp:
         self._btn(bf2, "🔗 解锁产业链", "primary", lambda: self._run_async(world_tools.unlock_industry_chain) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "🚫 清除难民", "normal", lambda: self._run_async(world_tools.clear_refugee) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "⭐ 声望+10000", "normal", lambda: self._run_async(world_tools.add_reputation, 10000) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf2, "🧮 自动税收", "normal", lambda: self._run_async(world_tools.enable_auto_tax) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf2, "🆓 免税", "primary", lambda: self._run_async(world_tools.enable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
-        self._btn(bf2, "↩ 恢复税收", "normal", lambda: self._run_async(world_tools.disable_tax_exempt) if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🧮 自动税收", "normal", lambda: self._run_async_notify(world_tools.enable_auto_tax, "自动税收") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "🆓 免税", "primary", lambda: self._run_async_notify(world_tools.enable_tax_exempt, "免税") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
+        self._btn(bf2, "↩ 恢复税收", "normal", lambda: self._run_async_notify(world_tools.disable_tax_exempt, "恢复税收") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
         self._btn(bf2, "🔍 税收探查", "normal", lambda: self._run_async_report(world_tools.probe_tax, "税收探查") if self._check_dll() else None).pack(side=tk.LEFT, padx=5)
 
     def _build_all_cheats(self):
@@ -2226,26 +2271,62 @@ class TrainerApp:
                 return
         res = oc_launch()
         if res.get("ok"):
-            log_success("[离线] 已启动游戏（CWD=bin64）")
-            # 启动后延时复查进程是否还活着：Popen 成功只代表拉起，不代表游戏没闪退
-            self.root.after(2000, self._oc_check_alive)
+            log_success("[离线] 已启动游戏（CWD=bin64），pid=%s" % res.get("pid", "?"))
+            # 后台多点轮询存活：Popen 成功只代表拉起，不代表游戏没闪退
+            threading.Thread(target=self._oc_monitor_launch, daemon=True).start()
         else:
             log_error("[离线] 启动失败: %s" % res.get("msg"))
             messagebox.showerror("启动失败", res.get("msg", "未知错误"))
         self._rebuild_current_page()
 
-    def _oc_check_alive(self):
-        """离线启动 2 秒后复查游戏进程是否存活；已退出则明确提示，而不是假装成功。"""
-        found, _ = find_game_process()
-        if not found:
-            log_warning("[离线] 游戏进程启动后已退出（疑似闪退）")
-            messagebox.showwarning(
-                "启动后退出",
-                "游戏进程在启动后很快退出了。\n"
-                "可先看游戏目录 logs\\core 下最新一份 core_*.log 末尾：\n"
-                "· 卡在物理/核心引擎初始化：多为显卡/物理环境或存档问题，与离线补丁无关；\n"
-                "· 出现「第三方验证过期」：lua 散文件没加载，回「安装/卸载」重装离线补丁。")
-        self._rebuild_current_page()
+    def _oc_monitor_launch(self):
+        """后台 12 秒内每秒复查游戏进程；记录存活秒数，退出时抓 core 日志末尾。"""
+        import time as _time
+        start = _time.time()
+        gp = self.config.get("game_path") or DEFAULT_GAME_PATH
+        gone = False
+        alive_sec = 0.0
+        for _ in range(12):
+            _time.sleep(1)
+            found, _pid = (find_game_process() or (None, None))
+            if found:
+                alive_sec = _time.time() - start
+            else:
+                gone = True
+                break
+        core_tail = self._read_core_tail(gp) if gone else ""
+
+        def done():
+            if gone:
+                log_warning("[离线] 游戏进程启动后约 %.1f 秒退出（疑似闪退）" % alive_sec)
+                if core_tail:
+                    log_warning("[离线] core 日志末尾：\n" + core_tail)
+                messagebox.showwarning(
+                    "启动后退出",
+                    "游戏进程启动后约 %.1f 秒退出。\ncore 日志末尾：\n%s"
+                    % (alive_sec, core_tail or "（无 core 日志）"))
+            else:
+                log_success("[离线] 游戏启动后持续运行（%d 秒复查存活）" % int(alive_sec))
+            self._rebuild_current_page()
+        self.root.after(0, done)
+
+    def _read_core_tail(self, game_path):
+        """读最新 core 日志末尾关键行（ERROR/WARN/Init/Exception/崩溃），无则最后 6 行。"""
+        import io as _io
+        import re as _re
+        try:
+            p = offline_crack._newest_core_log(game_path)
+            if not p:
+                return ""
+            with _io.open(p, encoding="utf-8", errors="ignore") as f:
+                lines = f.readlines()
+            tail = lines[-40:]
+            key = [ln.rstrip() for ln in tail
+                   if _re.search(r"ERROR|WARN|Init|Exception|崩溃|0xc0000005|Physics|Engine", ln, _re.I)]
+            picked = key[-6:] if key else [ln.rstrip() for ln in tail[-6:]]
+            return "\n".join(x for x in picked if x)
+        except Exception as e:
+            return "（读取 core 日志失败: %s）" % e
 
     def _on_oc_kill(self):
         if not oc_status().get("game_running"):
