@@ -19,6 +19,10 @@ _dll_src = os.path.join(PROJECT_DIR, 'dist', 'woldvein_trainer.dll')
 if os.path.isfile(_dll_src):
     _datas.insert(0, ('dist/woldvein_trainer.dll', 'dist'))
 
+_overlay_src = os.path.join(PROJECT_DIR, 'dist', 'woldvein_overlay.dll')
+if os.path.isfile(_overlay_src):
+    _datas.insert(0, ('dist/woldvein_overlay.dll', 'dist'))
+
 a = Analysis(
     ['main.py'],
     pathex=[PROJECT_DIR],
@@ -57,6 +61,7 @@ a = Analysis(
         'src.operation_history',
         'src.process_handle_cache',
         'src.overlay_controller',
+        'src.notify_bus',
         'src.aob_scanner',
         'src.auto_updater',
         'src.address_validator',

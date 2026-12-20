@@ -526,6 +526,38 @@ class TrainerApp:
             self.root.after(0, done)
         threading.Thread(target=worker, daemon=True).start()
 
+    def _run_async_notify(self, func, action_label, *args):
+        """后台执行 func(*args)，按结果往游戏内通知栏推一条横幅。
+
+        动作照常执行；通知栏总开关关闭时总线自动丢弃（不显示）。
+        func 返回 (success, detail) / 字符串 / bool；异常按失败处理。
+        """
+        from src.notify_bus import get_notify_bus
+        bus = get_notify_bus()
+
+        def worker():
+            ok, detail = True, ""
+            try:
+                ret = func(*args)
+                if isinstance(ret, tuple) and len(ret) >= 1:
+                    ok = bool(ret[0])
+                    detail = ret[1] if len(ret) >= 2 else ""
+                elif isinstance(ret, str):
+                    ok, detail = True, ret
+                else:
+                    ok, detail = bool(ret), ""
+            except Exception as e:
+                ok, detail = False, str(e)
+
+            def done():
+                if ok:
+                    bus.push(f"{action_label} 修改已成功", "success")
+                else:
+                    bus.push(f"{action_label} 修改失败：{detail}", "error")
+            self.root.after(0, done)
+
+        threading.Thread(target=worker, daemon=True).start()
+
     # ===== 构建三栏布局 =====
     def _build_ui(self):
         # 底部版本条（左下角常驻版本号，便于现场核验版本）
@@ -549,11 +581,12 @@ class TrainerApp:
         self.sidebar.pack(side=tk.LEFT, fill=tk.Y)
         self.sidebar.pack_propagate(False)
         # v0.5.0 索引表（与 func_data / _update_action_panel 严格一一对应）
-        #   0 主页  1 创造  2 工具  3 优化  4 存档  5 监控  6 内部  7 离线  8 设置
+        #   0 主页  1 创造  2 工具  3 优化  4 存档  5 监控  6 内部  7 离线  8 GUI  9 设置
         # 注意：v0.4.9 曾把「优化」插在侧边栏第 3 位，但 func_data 仍是旧顺序，
         # 导致点「⚡优化」弹出的是存档面板。0.5.0 已把三处顺序统一按本表对齐。
         NAV_ITEMS = [("🏠","主页"),("✨","创造"),("🔧","工具"),("⚡","优化"),
-                     ("💾","存档"),("📊","监控"),("📦","内部"),("🔓","离线")]
+                     ("💾","存档"),("📊","监控"),("📦","内部"),("🔓","离线"),
+                     ("🖥️","GUI")]
         for i, (icon, name) in enumerate(NAV_ITEMS):
             btn = tk.Button(self.sidebar, text=name, font=(FONT, 11), bg=COLORS["bg_sidebar"],
                           fg=COLORS["fg_sidebar"], bd=0, relief=tk.FLAT, cursor="hand2",
@@ -572,7 +605,7 @@ class TrainerApp:
         settings_btn = tk.Button(self.sidebar, text="设置", font=(FONT, 11), bg=COLORS["bg_sidebar"],
                                fg=COLORS["fg_sidebar"], bd=0, relief=tk.FLAT, cursor="hand2",
                                activebackground=COLORS["bg_sidebar_sel"], activeforeground=COLORS["fg_sidebar_sel"],
-                               command=lambda: self._switch_nav(8))
+                               command=lambda: self._switch_nav(9))
         settings_btn.pack(fill=tk.X, pady=4, padx=8)
         self.nav_buttons.append(settings_btn)
 
@@ -611,7 +644,7 @@ class TrainerApp:
         self.list_inner.bind("<MouseWheel>", lambda e: self._on_mousewheel(e, self.list_canvas))
 
         # v0.5.0 索引表（与 _build_sidebar 的 NAV_ITEMS 严格一一对应）
-        #   0 主页  1 创造  2 工具  3 优化  4 存档  5 监控  6 内部  7 离线  8 设置
+        #   0 主页  1 创造  2 工具  3 优化  4 存档  5 监控  6 内部  7 离线  8 GUI  9 设置
         # 置灰不可点条目：(nav, func_idx)，点击不响应、不切面板
         self.disabled_items = {(0, 0), (0, 1),
                                (1, 1), (1, 2), (1, 3),
@@ -639,7 +672,8 @@ class TrainerApp:
                 ("","状态总览","查 dll / lua / 登录状态",False),
                 ("","启动游戏","离线拉起（不走 Steam）",False),
                 ("","原理说明","两层方案与排错",False)],
-            8: [("","热键设置","全局热键",False),("","日志管理","日志路径",False),
+            8: [("","游戏内部","游戏内 GUI 总开关",False)],
+            9: [("","热键设置","全局热键",False),("","日志管理","日志路径",False),
                 ("","MOD管理","散文件MOD",False),("","关于","版本信息",False)],
         }
 
@@ -683,7 +717,7 @@ class TrainerApp:
         for i, (nav_idx, func_idx, icon, name, desc, dot) in enumerate(all_results):
             if nav_idx != current_nav:
                 current_nav = nav_idx
-                nav_names = ["主页", "创造", "工具", "优化", "存档", "监控", "内部", "离线", "设置"]
+                nav_names = ["主页", "创造", "工具", "优化", "存档", "监控", "内部", "离线", "GUI", "设置"]
                 tk.Label(self.list_inner, text=f"── {nav_names[nav_idx]} ──",
                         font=(FONT, 9), bg=COLORS["bg_card"], fg=COLORS["fg_muted"],
                         anchor="w").pack(fill=tk.X, padx=12, pady=(8, 2))
@@ -899,7 +933,8 @@ class TrainerApp:
         elif nav == 5: self._build_monitor()
         elif nav == 6: self._build_internal(func)
         elif nav == 7: self._build_offline_tools(func)
-        elif nav == 8: self._build_settings(func)
+        elif nav == 8: self._build_gui(func)
+        elif nav == 9: self._build_settings(func)
         self._bind_mousewheel(self.content_inner, self.content_canvas)
 
     def _build_home(self):
@@ -1362,7 +1397,11 @@ class TrainerApp:
         bf = tk.Frame(g, bg=COLORS["bg_card"])
         bf.pack(fill=tk.X, padx=16, pady=12)
         for speed, label in [(1, "1x"), (2, "2x"), (4, "4x"), (8, "8x")]:
-            self._btn(bf, f"⏩ {label}加速", "normal", lambda s=speed: self._run_async(advanced_tools.set_time_speed, s) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
+            if speed == 8:
+                cmd = lambda s=speed: self._run_async_notify(advanced_tools.set_time_speed, "游戏时间倍数 ×8", s) if self._check_dll() else None
+            else:
+                cmd = lambda s=speed: self._run_async(advanced_tools.set_time_speed, s) if self._check_dll() else None
+            self._btn(bf, f"⏩ {label}加速", "normal", cmd).pack(side=tk.LEFT, padx=3)
         self._btn(bf, "↩ 恢复速度", "normal", lambda: self._run_async(advanced_tools.restore_time_speed) if self._check_dll() else None).pack(side=tk.LEFT, padx=3)
 
         g2 = self._group("🌸 季节控制")
@@ -2713,6 +2752,96 @@ return err
     def _set_window_size(self, w, h):
         self.root.geometry(f"{w}x{h}")
         log_success(f"窗口大小已设置: {w}x{h}")
+
+    def _build_gui(self, func):
+        # 游戏内部 GUI：游戏内 Overlay 总开关，接现有 overlay_controller 通道
+        from src.overlay_controller import get_overlay_controller
+        controller = get_overlay_controller()
+
+        g = self._group("🖥️ 游戏内部")
+        tk.Label(g, text="控制游戏内叠加界面（Overlay）的开启与关闭。\n"
+                         "开启后向游戏进程注入 Overlay DLL 并显示界面；关闭仅隐藏界面。",
+                 font=(FONT, 11), bg=COLORS["bg_card"], fg=COLORS["fg_muted"],
+                 justify=tk.LEFT, anchor="w", wraplength=520).pack(fill=tk.X, padx=16, pady=(8, 4))
+
+        row = tk.Frame(g, bg=COLORS["bg_card"])
+        row.pack(fill=tk.X, padx=16, pady=10)
+        self.gui_var = tk.IntVar(value=1 if controller.is_visible() else 0)
+        from src.notify_bus import get_notify_bus
+        self._notify_bus = get_notify_bus()
+        self._notify_bus.set_enabled(self.gui_var.get() == 1)
+        tk.Checkbutton(row, text="启用游戏内 GUI", variable=self.gui_var,
+                       font=(FONT, 12, "bold"), bg=COLORS["bg_card"], fg=COLORS["fg"],
+                       activebackground=COLORS["bg_card"], selectcolor=COLORS["bg_card"],
+                       command=self._on_gui_toggle).pack(side=tk.LEFT)
+
+        status_row = tk.Frame(g, bg=COLORS["bg_card"])
+        status_row.pack(fill=tk.X, padx=16, pady=(0, 8))
+        self.gui_status_lbl = tk.Label(status_row, text="", font=(FONT, 11),
+                                      bg=COLORS["bg_card"], fg=COLORS["fg_muted"], anchor="w")
+        self.gui_status_lbl.pack(fill=tk.X)
+        self._refresh_gui_status(controller)
+
+        info_row = tk.Frame(g, bg=COLORS["bg_card"])
+        info_row.pack(fill=tk.X, padx=16, pady=(0, 8))
+        dll_path = controller.get_dll_path()
+        avail = controller.is_dll_available()
+        tk.Label(info_row, text=("Overlay DLL 已就绪" if avail else f"Overlay DLL 未就绪：{dll_path}"),
+                 font=(FONT, 10), bg=COLORS["bg_card"],
+                 fg=COLORS["success"] if avail else COLORS["warning"], anchor="w",
+                 wraplength=520).pack(fill=tk.X)
+
+    def _refresh_gui_status(self, controller=None):
+        if controller is None:
+            from src.overlay_controller import get_overlay_controller
+            controller = get_overlay_controller()
+        if not controller.is_visible():
+            text, color = "未开启", COLORS["fg_muted"]
+        elif controller.is_connected():
+            text, color = "已开启 · 界面已连接", COLORS["success"]
+        else:
+            text, color = "已开启 · 等待界面连接", COLORS["warning"]
+        if hasattr(self, "gui_status_lbl") and self.gui_status_lbl.winfo_exists():
+            self.gui_status_lbl.config(text=text, fg=color)
+
+    def _on_gui_toggle(self):
+        from src.overlay_controller import get_overlay_controller
+        from src.notify_bus import get_notify_bus
+        controller = get_overlay_controller()
+        bus = get_notify_bus()
+        self._notify_bus = bus
+        want = self.gui_var.get() == 1
+        if want:
+            if not self.game_pid:
+                messagebox.showwarning("未检测到游戏", "请先启动游戏，再开启游戏内 GUI。", parent=self.root)
+                self.gui_var.set(0)
+                return
+            if not controller.is_dll_available():
+                messagebox.showwarning("Overlay DLL 未就绪",
+                                      f"未找到 Overlay DLL：\n{controller.get_dll_path()}\n\n"
+                                      "请先编译 overlay.c 并把产物放到 dist 目录。", parent=self.root)
+                self.gui_var.set(0)
+                return
+
+            def worker():
+                ok, msg = controller.inject(self.game_pid)
+
+                def done():
+                    if ok:
+                        controller.show()
+                        bus.set_enabled(True)
+                        self.gui_var.set(1)
+                        self._refresh_gui_status(controller)
+                    else:
+                        self.gui_var.set(0)
+                        self._refresh_gui_status(controller)
+                        messagebox.showerror("开启失败", str(msg or "注入 Overlay DLL 失败"), parent=self.root)
+                self.root.after(0, done)
+            threading.Thread(target=worker, daemon=True).start()
+        else:
+            controller.hide()
+            bus.set_enabled(False)
+            self._refresh_gui_status(controller)
 
     def _build_settings(self, func):
         # 关于页：只显示关于信息，隐藏窗口大小 / 语言主题 / 预设方案等顶部区块

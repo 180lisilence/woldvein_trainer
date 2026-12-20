@@ -2,12 +2,12 @@
   "repo": "180lisilence/woldvein_trainer",
   "packageName": "com.woldvein.trainer",
   "no": 20,
-  "versionName": "0.5.5.002",
-  "versionCode": 6,
-  "asset": "woldvein_trainer0.5.5.002.zip",
-  "size": 16884817,
-  "md5": "313cf9aee5b1e19ca7e602e92929d9e2",
-  "sha256": "65eb80651507aac021f0b62996adf833769e806aff76368b641e26f7beb64db2",
-  "updatedAt": "2026-12-19",
-  "notes": "v0.5.5.002：深浅主题切换优化——启动时按持久化主题预置，避免先白后深闪屏；刷色改用预构建成对色值表，整树遍历收尾一次批量提交；ttk 原生控件（下拉/滚动条/输入框/按钮/框架）随主题同步；切换走平滑颜色过渡。内含 0.5.5 系列：离线路径选择按钮、界面可点击条目置灰与页面精简。"
+  "versionName": "0.5.5.003",
+  "versionCode": 7,
+  "asset": "woldvein_trainer0.5.5.003.zip",
+  "size": 16916551,
+  "md5": "9f613c2738a8342eb5ef88ea20849ce8",
+  "sha256": "20e4d0609004683c76d56744cf2daba3beb4051af6664a6aa54b8f3a90ecf6b8",
+  "updatedAt": "2026-12-20",
+  "notes": "v0.5.5.003：新增「GUI · 游戏内部」导航与游戏内通知总线——顶部横幅堆叠、定时自动消失；试点接入时间 8x 加速结果通知；Overlay DLL 框架骨架随行（Present Hook 与 ImGui 渲染层待补）。"
 }

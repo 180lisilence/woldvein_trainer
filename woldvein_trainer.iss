@@ -4,7 +4,7 @@
 ; 版本唯一源：src/constants.py::APP_VERSION。
 ; 编译安装包时由打包流程通过 /DMyAppVersion=<版本> 传入；下方字面量仅为命令行未传时的兜底。
 #ifndef MyAppVersion
-#define MyAppVersion "0.5.5.002"
+#define MyAppVersion "0.5.5.003"
 #endif
 #define MyAppName "Woldvein Trainer"
 #define MyAppPublisher "Woldvein"
@@ -36,6 +36,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Files]
 Source: "dist\woldvein_trainer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\woldvein_trainer.dll"; DestDir: "{app}\dist"; Flags: ignoreversion
+Source: "dist\woldvein_overlay.dll"; DestDir: "{app}\dist"; Flags: ignoreversion
 Source: "config.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
